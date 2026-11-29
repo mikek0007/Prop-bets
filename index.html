@@ -105,6 +105,9 @@ input:disabled{opacity:.7}
 .wincard .wrow.first{font-size:20px}
 .wincard .wrow small{font-weight:600;opacity:.75}
 .wincard .wmore{font-size:13px;opacity:.75}
+.tround{display:inline-block;flex:none;width:44px;height:44px;border-radius:50%;object-fit:cover;border:3px solid var(--accent);background:var(--surface)}
+.tround.big{width:72px;height:72px}
+.tbline{font-weight:600;overflow-wrap:anywhere}
 .chip[aria-pressed="true"]{background:var(--good);border-color:var(--good);color:var(--on-good)}
 .btn{min-height:50px;padding:10px 20px;border:2px solid var(--accent);border-radius:8px;background:var(--accent);color:var(--on-accent);font:800 20px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
 .btn:disabled{opacity:.45;cursor:not-allowed}
@@ -589,7 +592,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     return h('span', { class: 'mini ' + (cls || ''), 'aria-hidden': 'true', text: String(name || '?').trim().charAt(0) || '?' });
   }
   function hasUnsaved() {
-    if ((isLocked() || results.final) && !isOwner) return false;
+    if (isLocked() || results.final) return false;
     return !!((draft.touched || draft.profTouched || draft.contactTouched) && ((draft.name || '').trim() || Object.keys(draft.picks || {}).length));
   }
   function discardDraft() {
@@ -803,6 +806,18 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     });
     return pts;
   }
+  function tbText(gA, gB, actA, actB, total, nA, nB) {
+    var hasG = typeof gA === 'number' && (total || typeof gB === 'number');
+    if (!hasG) return '';
+    var line = total ? 'Guess: ' + gA : nA + ' ' + gA + ' \u00b7 ' + nB + ' ' + gB;
+    if (total && typeof actA === 'number') line += ' \u00b7 Actual: ' + actA + ' \u00b7 Off by ' + Math.abs(gA - actA);
+    else if (!total && typeof actA === 'number' && typeof actB === 'number') line += ' \u00b7 Actual: ' + nA + ' ' + actA + ' \u00b7 ' + nB + ' ' + actB + ' \u00b7 Off by ' + (Math.abs(gA - actA) + Math.abs(gB - actB));
+    return line;
+  }
+  function trophyIcon(big) {
+    if (!trophyLoaded) return h('span', { class: 'tround' + (big ? ' big' : ''), 'aria-hidden': 'true' });
+    return h('img', { class: 'tround' + (big ? ' big' : ''), src: trophy || TROPHY_SRC, alt: '' });
+  }
   function tbTotal() { return !!(game && game.tiebreak && game.tbMode === 'total'); }
   function ranked() {
     var rA = typeof results.tbA === 'number' ? results.tbA : null;
@@ -929,7 +944,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
 
   var lazyOn = {}, lazyStart = {};
   function ensureLazy() {
-    var need = { intro: [], entry: ['qimg', 'marks'], board: ['qimg', 'marks', 'hof'], chat: ['reactions'], fame: ['hof', 'trophy'], suggest: [], host: ['qimg', 'marks', 'hof', 'trophy'] }[view] || [];
+    var need = { intro: ['trophy'], entry: ['qimg', 'marks'], board: ['qimg', 'marks', 'hof', 'trophy'], chat: ['reactions', 'trophy'], fame: ['hof', 'trophy'], suggest: [], host: ['qimg', 'marks', 'hof', 'trophy'] }[view] || [];
     need.forEach(function (n) { if (!lazyOn[n] && lazyStart[n]) { lazyOn[n] = true; lazyStart[n](); } });
   }
   function render() {
@@ -970,7 +985,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     var names = win.map(function (r) { return r.e.name || 'Unnamed'; }).join(' and ');
     var closeBtn = h('button', { class: 'btn ghost small', type: 'button', text: 'Close', onclick: function () { close(false); } });
     ov.append(conf, h('div', { class: 'cbox' },
-      iconEl('trophy'),
+      trophyIcon(true),
       h('h2', { text: win.length > 1 ? 'We have winners!' : 'We have a winner!' }),
       win.length === 1 ? miniAvatar(win[0].e.photo, win[0].e.name, 'big') : null,
       h('div', { class: 'names', text: names }),
@@ -1049,7 +1064,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     var shown = rows.slice(0, 5);
     var medal = ['1st', '2nd', '3rd'];
     var card = h('a', { class: 'wincard', id: 'winner-card', href: '#board', 'aria-label': 'Final results, open the leaderboard' },
-      h('div', { class: 'wh' }, iconEl('trophy'), h('span', { text: 'Final results' })));
+      h('div', { class: 'wh' }, trophyIcon(false), h('span', { text: 'Final results' })));
     shown.forEach(function (r) {
       card.append(h('div', { class: 'wrow' + (r.rank === 1 ? ' first' : '') },
         h('span', { class: 'pl', text: (r.tied ? 'T' : '') + medal[r.rank - 1] }),
@@ -1137,7 +1152,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
 
     var id = guestId || uid;
     var mine = id ? entries.find(function (e) { return e.id === id; }) : null;
-    var closed = (isLocked() || results.final) && !isOwner;
+    var closed = isLocked() || results.final;
     var blocked = !id || canWrite === false;
     var readOnly = closed || blocked;
     var root = h('div', { class: 'stack' });
@@ -1153,7 +1168,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     } else if (canWrite === false) {
       root.append(note('View only', 'You can look around but not submit picks.'));
     } else if (closed) {
-      root.append(note('Entries are closed', mine ? 'Your picks are locked in and can no longer be changed. Check the leaderboard.' : 'The pool closed before you submitted an entry.'));
+      root.append(note('Entries are closed', canEdit ? 'Picks are locked, including for the host. Reopen entries on the Host tab to make changes.' : mine ? 'Your picks are locked in and can no longer be changed. Check the leaderboard.' : 'The pool closed before you submitted an entry.'));
     } else if (mine && !draft.touched) {
       root.append(h('div', { class: 'banner' }, h('span', { text: 'Your entry is in. You can change your picks until entries close.' })));
     }
@@ -1321,7 +1336,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     if (!id || busy) return;
     var name = (draft.name || '').trim().slice(0, 40);
     if (!name) { toast('Add a nickname first.'); return; }
-    var closedNow = (isLocked() || results.final) && !isOwner;
+    var closedNow = isLocked() || results.final;
     if (closedNow) { toast('Entries are closed.'); return; }
     var mine = entries.find(function (e) { return e.id === id; });
     var teamVal = (draft.team && !/^x:\s*$/.test(draft.team)) ? String(draft.team).slice(0, 40) : null;
@@ -1354,7 +1369,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
   async function submitEntry() {
     var id = guestId || uid;
     if (!id || busy) return;
-    if ((isLocked() || results.final) && !isOwner) { toast('Entries are closed.'); render(); return; }
+    if (isLocked() || results.final) { toast('Entries are closed.'); render(); return; }
     busy = true;
     var name = draft.name.trim().slice(0, 40);
     var tbA = okNum(draft.tbA) ? Number(draft.tbA) : null;
@@ -1415,11 +1430,9 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
 
     if (results.final && rows.length) {
       var w = rows.filter(function (r) { return r.rank === 1; });
-      root.append(h('div', { class: 'banner win' },
-        h('div', { class: 'eyebrow', text: w.length > 1 ? 'Winners' : 'Winner' }),
-        h('div', { class: 'winname', text: w.map(function (r) { return r.e.name || 'Unnamed'; }).join(' & ') }),
-        h('p', { class: 'status', text: w[0].pts + (w[0].pts === 1 ? ' point' : ' points') }),
-        canEdit ? h('button', { class: 'btn small', type: 'button', text: 'Add to Hall of Fame', onclick: function () { addWinnerToFame(w); } }) : null));
+      var wcB = winnerCardEl();
+      if (wcB) { wcB.removeAttribute('href'); wcB.setAttribute('role', 'group'); root.append(wcB); }
+      if (canEdit) root.append(h('div', { class: 'submit' }, h('button', { class: 'btn small', type: 'button', id: 'add-fame', text: 'Add to Hall of Fame', onclick: function () { addWinnerToFame(w); } })));
     } else {
       root.append(h('p', { class: 'status', text: scored
         ? scored + ' of ' + list.length + ' scored · ' + inPlay + (inPlay === 1 ? ' point' : ' points') + ' still in play'
@@ -1486,13 +1499,10 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
           st[0] === 'bad' ? h('div', { class: 'pa', text: 'Correct answer: ' + (opts(q)[a] || '') }) : null),
         h('span', { class: 'tag ' + st[0], text: st[1] })));
     });
-    if (game.tiebreak && tbTotal() && typeof r.e.tbA === 'number') {
+    var tbl = game.tiebreak ? tbText(r.e.tbA, r.e.tbB, results.tbA, results.tbB, tbTotal(), teamA(), teamB()) : '';
+    if (tbl) {
       box.append(h('div', { class: 'prow' },
-        h('div', { class: 'ptext' }, h('div', { class: 'pq', text: game.tiebreak }), h('div', { class: 'pa', text: 'Guess: ' + r.e.tbA }))));
-    } else if (game.tiebreak && typeof r.e.tbA === 'number' && typeof r.e.tbB === 'number') {
-      box.append(h('div', { class: 'prow' },
-        h('div', { class: 'ptext' }, h('div', { class: 'pq', text: game.tiebreak }),
-          h('div', { class: 'pa', text: teamA() + ' ' + r.e.tbA + ' \u00b7 ' + teamB() + ' ' + r.e.tbB }))));
+        h('div', { class: 'ptext' }, h('div', { class: 'pq', text: game.tiebreak }), h('div', { class: 'pa tbline', text: tbl }))));
     }
     if (r.e.trash) {
       box.append(h('div', { class: 'prow' },
@@ -2098,14 +2108,14 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
 
   function lockCard() {
     var locked = isLocked();
-    var sub = locked ? 'Nobody can add or change picks.'
+    var sub = locked ? 'Nobody can add or change picks, including you. Tap Reopen entries to make changes.'
       : game.lockAt ? 'Entries close automatically ' + fmtWhen(game.lockAt) + '.'
       : 'People can still add or change picks.';
     return h('div', { class: 'card stack' },
       h('div', {},
         h('strong', { text: locked ? 'Entries are closed' : 'Entries are open' }),
         h('p', { class: 'status', text: sub }),
-        h('p', { class: 'status', text: results.final ? 'Game is final. The leaderboard shows the winner.' : 'Game in progress. Mark it final when the last answer is in.' })),
+        h('p', { class: 'status', text: results.final ? 'Game is final. Answers are locked until you tap Reopen game.' : 'Game in progress. Mark it final when the last answer is in.' })),
       h('div', { class: 'qedit-tools pair' },
         h('button', { class: locked ? 'btn ghost' : 'btn', type: 'button', text: locked ? 'Reopen entries' : 'Close entries now',
           onclick: function () { saveGame(locked ? { locked: false, lockAt: null } : { locked: true }); } }),
@@ -2458,6 +2468,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
   }
 
   function setAnswer(qid, val) {
+    if (results.final) { toast('Results are final. Reopen the game to change them.'); return Promise.resolve(false); }
     results = Object.assign({}, results, { answers: Object.assign({}, results.answers || {}, (function () { var o = {}; o[qid] = val; return o; })()) });
     renderSoon();
     var patch = { answers: {} }; patch.answers[qid] = val;
@@ -2470,6 +2481,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     });
   }
   function saveResults(patch) {
+    if (results.final) { toast('Results are final. Reopen the game to change them.'); render(); return Promise.resolve(false); }
     results = Object.assign({}, results, patch);
     renderSoon();
     return enqueue(async function () {
@@ -2511,6 +2523,9 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
       if (!worst || pct < worst.pct) worst = { q: q, pct: pct, n: list.indexOf(q) + 1 };
     });
     if (worst) parts.push('Toughest so far: Q' + worst.n + ', only ' + worst.pct + '% got it.');
+    if (game && game.tiebreak && typeof results.tbA === 'number' && (tbTotal() || typeof results.tbB === 'number')) {
+      parts.push(tbTotal() ? 'Tiebreaker answer: ' + results.tbA + '.' : 'Tiebreaker answer: ' + teamA() + ' ' + results.tbA + ', ' + teamB() + ' ' + results.tbB + '.');
+    }
     var out = '';
     parts.forEach(function (x) { if ((out + ' ' + x).trim().length <= 280) out = (out + ' ' + x).trim(); });
     return out || parts[0].slice(0, 280);
@@ -2520,7 +2535,9 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     var list = qs();
     if (!list.length) { box.append(note('No questions yet', 'Add your questions in Build pool first.')); return box; }
     var open = list.filter(function (q) { return answerOf(q) === null; }).length;
-    box.append(h('p', { class: 'status', text: 'Tap the correct answer as each one is decided. Tap it again to clear it. ' + (list.length - open) + ' of ' + list.length + ' marked.' }));
+    var fin = !!results.final;
+    box.append(h('p', { class: 'status', text: fin ? 'Results are final and locked. Tap Reopen game at the top to change an answer.'
+      : 'Tap the correct answer as each one is decided. Tap it again to clear it. ' + (list.length - open) + ' of ' + list.length + ' marked.' }));
     box.append(h('div', { class: 'seg', role: 'group', 'aria-label': 'Show questions' },
       [[false, 'All questions'], [true, 'Unmarked (' + open + ')']].map(function (t) {
         return h('button', { type: 'button', text: t[1], 'aria-pressed': String(scoreOpenOnly === t[0]), onclick: function () { scoreOpenOnly = t[0]; render(); } });
@@ -2550,7 +2567,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
           h('span', { class: 'pts-tag', text: pointsOf(q) + (pointsOf(q) === 1 ? ' pt' : ' pts') })),
         qBlock(q, null),
         h('div', { class: 'opts' }, opts(q).map(function (o, oi) {
-          return h('button', { class: 'chip', type: 'button', text: o, 'aria-pressed': String(a === oi),
+          return h('button', { class: 'chip', type: 'button', text: o, 'aria-pressed': String(a === oi), disabled: fin,
             onclick: function () {
               var nx = a === oi ? null : oi, pv = a;
               setAnswer(q.id, nx);
@@ -2558,24 +2575,35 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
             } });
         }))));
     });
+    var closestEl = null;
+    if (game.tiebreak && typeof results.tbA === 'number' && (tbTotal() || typeof results.tbB === 'number')) {
+      var rk = ranked().filter(function (r) { return typeof r.diff === 'number'; });
+      if (rk.length) {
+        var bestD = Math.min.apply(null, rk.map(function (r) { return r.diff; }));
+        var cl = rk.filter(function (r) { return r.diff === bestD; });
+        closestEl = h('small', { class: 'hint', id: 'tb-closest', text: 'Closest guess: ' + cl.map(function (r) { return r.e.name || 'Unnamed'; }).join(', ') + ' (off by ' + bestD + ')' });
+      }
+    }
     if (game.tiebreak && tbTotal()) {
       box.append(h('div', { class: 'card stack' },
         h('label', { class: 'lbl', for: 'f-acta' }, game.tiebreak, h('small', { text: 'Tiebreaker. Enter the real number once the game ends. The closest guess wins ties.' }),
-          h('input', { type: 'number', id: 'f-acta', inputMode: 'numeric', min: '0', max: '999',
+          h('input', { type: 'number', id: 'f-acta', inputMode: 'numeric', min: '0', max: '999', disabled: fin,
             value: typeof results.tbA === 'number' ? String(results.tbA) : '',
-            onchange: function (ev) { saveResults({ tbA: ev.target.value === '' ? null : Number(ev.target.value) }); } }))));
+            onchange: function (ev) { saveResults({ tbA: ev.target.value === '' ? null : Number(ev.target.value) }); } })),
+        closestEl));
     } else if (game.tiebreak) {
       box.append(h('div', { class: 'card stack' },
         h('div', { class: 'lbl' }, game.tiebreak, h('small', { text: 'Tiebreaker. Enter both final scores once the game ends.' })),
         h('div', { class: 'scorepair' },
           h('label', { class: 'lbl', for: 'f-acta' }, teamA(),
-            h('input', { type: 'number', id: 'f-acta', inputMode: 'numeric', min: '0', max: '99',
+            h('input', { type: 'number', id: 'f-acta', inputMode: 'numeric', min: '0', max: '99', disabled: fin,
               value: typeof results.tbA === 'number' ? String(results.tbA) : '',
               onchange: function (ev) { saveResults({ tbA: ev.target.value === '' ? null : Number(ev.target.value) }); } })),
           h('label', { class: 'lbl', for: 'f-actb' }, teamB(),
-            h('input', { type: 'number', id: 'f-actb', inputMode: 'numeric', min: '0', max: '99',
+            h('input', { type: 'number', id: 'f-actb', inputMode: 'numeric', min: '0', max: '99', disabled: fin,
               value: typeof results.tbB === 'number' ? String(results.tbB) : '',
-              onchange: function (ev) { saveResults({ tbB: ev.target.value === '' ? null : Number(ev.target.value) }); } })))));
+              onchange: function (ev) { saveResults({ tbB: ev.target.value === '' ? null : Number(ev.target.value) }); } }))),
+        closestEl));
     }
     return box;
   }
@@ -2800,7 +2828,10 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     var data = {
       app: 'prop-bets', pool: pid, exportedAt: new Date().toISOString(),
       game: game, results: results,
-      entries: entries.map(function (e) { return Object.assign({}, e); }),
+      entries: entries.map(function (e) {
+        var rr = ranked().find(function (r) { return r.e.id === e.id; });
+        return Object.assign({}, e, { tiebreakOffBy: rr && typeof rr.diff === 'number' ? rr.diff : null });
+      }),
       marks: marksList, hallOfFame: fameList,
       welcome: intro ? { text: intro.text || '' } : null,
       committeeNote: committee ? committee.text || '' : ''
@@ -2817,10 +2848,12 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     var rows = ranked(), list = qs();
     var head = [{ v: 'Rank', s: 1 }, { v: 'Player', s: 1 }, { v: 'Points', s: 1 }]
       .concat(list.map(function (q, i) { return { v: 'Q' + (i + 1) + ': ' + q.text, s: 1 }; }))
-      .concat(tbTotal() ? [{ v: 'Tiebreaker guess', s: 1 }] : [{ v: teamA() + ' score guess', s: 1 }, { v: teamB() + ' score guess', s: 1 }]);
+      .concat(tbTotal() ? [{ v: 'Tiebreaker guess', s: 1 }] : [{ v: teamA() + ' score guess', s: 1 }, { v: teamB() + ' score guess', s: 1 }])
+      .concat(game && game.tiebreak ? [{ v: 'Tiebreaker off by', s: 1 }] : []);
     var ans = [{ v: '', s: 2 }, { v: 'ANSWERS', s: 2 }, { v: '', s: 2 }]
       .concat(list.map(function (q) { var a = answerOf(q); return { v: a === null ? '' : (opts(q)[a] || ''), s: 2 }; }))
-      .concat(tbTotal() ? [{ v: typeof results.tbA === 'number' ? results.tbA : '', s: 2 }] : [{ v: typeof results.tbA === 'number' ? results.tbA : '', s: 2 }, { v: typeof results.tbB === 'number' ? results.tbB : '', s: 2 }]);
+      .concat(tbTotal() ? [{ v: typeof results.tbA === 'number' ? results.tbA : '', s: 2 }] : [{ v: typeof results.tbA === 'number' ? results.tbA : '', s: 2 }, { v: typeof results.tbB === 'number' ? results.tbB : '', s: 2 }])
+      .concat(game && game.tiebreak ? [{ v: '', s: 2 }] : []);
     var body = rows.map(function (r) {
       var pk = r.e.picks || {};
       return [{ v: r.rank }, { v: r.e.name || 'Unnamed' }, { v: r.pts }]
@@ -2828,9 +2861,10 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
           var x = pk[q.id], a = answerOf(q);
           return { v: Number.isInteger(x) ? (opts(q)[x] || '') : '', s: a !== null && x === a ? 3 : 0 };
         }))
-        .concat(tbTotal() ? [{ v: typeof r.e.tbA === 'number' ? r.e.tbA : '' }] : [{ v: typeof r.e.tbA === 'number' ? r.e.tbA : '' }, { v: typeof r.e.tbB === 'number' ? r.e.tbB : '' }]);
+        .concat(tbTotal() ? [{ v: typeof r.e.tbA === 'number' ? r.e.tbA : '' }] : [{ v: typeof r.e.tbA === 'number' ? r.e.tbA : '' }, { v: typeof r.e.tbB === 'number' ? r.e.tbB : '' }])
+        .concat(game && game.tiebreak ? [{ v: typeof r.diff === 'number' ? r.diff : '' }] : []);
     });
-    var widths = [7, 20, 9].concat(list.map(function () { return 26; })).concat(tbTotal() ? [16] : [16, 16]);
+    var widths = [7, 20, 9].concat(list.map(function () { return 26; })).concat(tbTotal() ? [16] : [16, 16]).concat(game && game.tiebreak ? [16] : []);
     var blob = buildXlsx([head, ans].concat(body), widths);
     var name = String((game && game.title) || 'picks').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'picks';
     var url = URL.createObjectURL(blob);
@@ -2848,10 +2882,10 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
         h('span', { class: 'who' }, miniAvatar(e.photo, e.name), h('span', { class: 'name', text: e.name || 'Unnamed' }), h('span', { class: 'tag good', text: 'Entered' })),
         e.by === 'host' ? h('span', { class: 'hint', text: 'Entered by you' }) : null,
         [contactInfo(e).full, contactInfo(e).email, contactInfo(e).phone].filter(Boolean).map(function (t) { return h('span', { class: 'hint', text: t }); }),
-        e.photo ? h('button', { class: 'linkbtn', type: 'button', text: 'Remove photo', style: 'justify-self:start;padding:4px 0', onclick: function () {
+        e.photo && !(isLocked() || results.final) ? h('button', { class: 'linkbtn', type: 'button', text: 'Remove photo', style: 'justify-self:start;padding:4px 0', onclick: function () {
           db.doc('entries/' + e.id).update({ photo: null }).then(function () { toast('Photo removed'); }, function () { toast("Couldn't remove that photo."); });
         } }) : null),
-      isOwner ? h('button', { class: 'btn ghost small', type: 'button', text: confirming ? 'Confirm remove' : 'Remove',
+      isOwner && !(isLocked() || results.final) ? h('button', { class: 'btn ghost small', type: 'button', text: confirming ? 'Confirm remove' : 'Remove',
         onclick: function () {
           if (!confirming) {
             confirmId = e.id; clearTimeout(confirmTimer);
@@ -2875,11 +2909,12 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     pending.sort(function (a, b) { return (rk(a) - rk(b)) || ((a.at || 0) - (b.at || 0)); });
     box.append(h('div', { class: 'toggle' },
       h('p', { class: 'status', text: ents.length + ' entered' + (pending.length ? ' · ' + pending.length + ' not yet' : '') }),
-      isOwner ? h('button', { class: 'btn small', type: 'button', text: 'Add for someone', onclick: function () {
+      isOwner && !(isLocked() || results.final) ? h('button', { class: 'btn small', type: 'button', text: 'Add for someone', onclick: function () {
         guestId = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
         draft = { name: '', picks: {}, tiebreak: '', touched: true };
         location.hash = 'entry'; readHash(); render();
       } }) : null));
+    if (isLocked() || results.final) box.append(h('p', { class: 'hint', id: 'people-locked', text: 'Entries are closed, so entries can\u2019t be added, changed or removed. Reopen entries to make changes.' }));
     box.append(addPeopleCard());
     if (inviteList.length) box.append(sendAllRow());
     var cl = contactLists();
@@ -3260,13 +3295,10 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
           st[0] === 'bad' ? h('div', { class: 'pa', text: 'Correct answer: ' + (arr(q.options)[a] || '') }) : null),
         h('span', { class: 'tag ' + st[0], text: st[1] })));
     });
-    if (snap.tiebreak && snap.tbMode === 'total' && typeof r.tbA === 'number') {
+    var stl = snap.tiebreak ? tbText(r.tbA, r.tbB, snap.tbA, snap.tbB, snap.tbMode === 'total', snap.teamA || 'Team A', snap.teamB || 'Team B') : '';
+    if (stl) {
       box.append(h('div', { class: 'prow' },
-        h('div', { class: 'ptext' }, h('div', { class: 'pq', text: snap.tiebreak }), h('div', { class: 'pa', text: 'Guess: ' + r.tbA }))));
-    } else if (snap.tiebreak && typeof r.tbA === 'number' && typeof r.tbB === 'number') {
-      box.append(h('div', { class: 'prow' },
-        h('div', { class: 'ptext' }, h('div', { class: 'pq', text: snap.tiebreak }),
-          h('div', { class: 'pa', text: (snap.teamA || 'Team A') + ' ' + r.tbA + ' · ' + (snap.teamB || 'Team B') + ' ' + r.tbB }))));
+        h('div', { class: 'ptext' }, h('div', { class: 'pq', text: snap.tiebreak }), h('div', { class: 'pa tbline', text: stl }))));
     }
     return box;
   }
