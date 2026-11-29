@@ -95,6 +95,16 @@ input:disabled{opacity:.7}
 .opt input:checked+span{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .opt input:focus-visible+span{outline:3px solid var(--focus);outline-offset:2px}
 .opt input:disabled{cursor:default}
+.qres{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:2px}
+.qres .ans{font-weight:700;overflow-wrap:anywhere}
+.wincard{display:grid;gap:8px;padding:14px;border:3px solid var(--accent);border-radius:14px;background:var(--surface);color:var(--ink);text-decoration:none}
+.wincard .wh{display:flex;align-items:center;gap:8px;font:800 18px/1.1 var(--display);text-transform:uppercase;letter-spacing:.03em}
+.wincard .wrow{display:flex;align-items:center;gap:10px;font-weight:700}
+.wincard .wrow .pl{min-width:28px;font:800 16px/1 var(--display)}
+.wincard .wrow .nm{flex:1;overflow-wrap:anywhere}
+.wincard .wrow.first{font-size:20px}
+.wincard .wrow small{font-weight:600;opacity:.75}
+.wincard .wmore{font-size:13px;opacity:.75}
 .chip[aria-pressed="true"]{background:var(--good);border-color:var(--good);color:var(--on-good)}
 .btn{min-height:50px;padding:10px 20px;border:2px solid var(--accent);border-radius:8px;background:var(--accent);color:var(--on-accent);font:800 20px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
 .btn:disabled{opacity:.45;cursor:not-allowed}
@@ -579,11 +589,37 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     return h('span', { class: 'mini ' + (cls || ''), 'aria-hidden': 'true', text: String(name || '?').trim().charAt(0) || '?' });
   }
   function hasUnsaved() {
+    if ((isLocked() || results.final) && !isOwner) return false;
     return !!((draft.touched || draft.profTouched || draft.contactTouched) && ((draft.name || '').trim() || Object.keys(draft.picks || {}).length));
   }
-  function leaveOk() {
+  function discardDraft() {
+    lsSet('draft:' + pid, '');
+    var keepGuest = guestId;
+    resetDraft();
+    guestId = keepGuest;
+  }
+  function leaveOk(dest) {
     if (view !== 'entry' || !hasUnsaved()) return true;
-    return window.confirm("You haven't saved your picks yet. Leave without saving?");
+    if (document.getElementById('leave-ov')) return false;
+    var ov = h('div', { class: 'celebrate', id: 'leave-ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Unsaved picks' });
+    function close() { ov.remove(); }
+    function go() { if (dest && location.hash !== dest) location.hash = dest; else render(); }
+    var main = $app.querySelector('.btn.raise');
+    var canSave = !!main && !main.disabled;
+    var saveBtn = h('button', { class: 'btn', type: 'button', text: 'Save and leave', disabled: !canSave, onclick: async function () {
+      close(); await submitEntry();
+      if (!hasUnsaved()) go();
+    } });
+    ov.append(h('div', { class: 'cbox' },
+      h('h2', { text: 'Unsaved picks' }),
+      h('p', { class: 'hint', text: canSave ? 'You have changes that are not saved yet.' : 'You have changes that are not saved yet. Answer every question and add a nickname to save them.' }),
+      saveBtn,
+      h('button', { class: 'btn ghost', type: 'button', text: 'Discard changes', onclick: function () { close(); discardDraft(); go(); } }),
+      h('button', { class: 'btn ghost small', type: 'button', text: 'Keep editing', onclick: close })));
+    ov.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') close(); });
+    document.body.append(ov);
+    saveBtn.focus();
+    return false;
   }
 
   /* ---------- cartoon icons ---------- */
@@ -884,7 +920,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     var noteNew = view !== 'intro' && noteAt > (Number(lsGet(noteSeenKey())) || 0);
     $tabs.replaceChildren.apply($tabs, items.map(function (it) {
       return h('a', { href: '#' + it[0], 'aria-current': view === it[0] ? 'page' : null,
-          onclick: function (ev) { if (it[0] !== view && !leaveOk()) ev.preventDefault(); } },
+          onclick: function (ev) { if (it[0] !== view && !leaveOk('#' + it[0])) ev.preventDefault(); } },
         it[1], it[0] === 'chat' && unread ? h('span', { class: 'dot', 'aria-label': 'new messages' }) : null,
         it[0] === 'intro' && noteNew ? h('span', { class: 'dot', 'aria-label': 'new note' }) : null,
         it[0] === 'host' && suggUnseen() && !(view === 'host' && hostTab === 'people') ? h('span', { class: 'dot', 'aria-label': 'new suggestions' }) : null);
@@ -1006,10 +1042,30 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     }
     return tutCard;
   }
+  function winnerCardEl() {
+    if (!results.final || !loaded.entries || !entries.length) return null;
+    var rows = ranked().filter(function (r) { return r.rank <= 3; });
+    if (!rows.length) return null;
+    var shown = rows.slice(0, 5);
+    var medal = ['1st', '2nd', '3rd'];
+    var card = h('a', { class: 'wincard', id: 'winner-card', href: '#board', 'aria-label': 'Final results, open the leaderboard' },
+      h('div', { class: 'wh' }, iconEl('trophy'), h('span', { text: 'Final results' })));
+    shown.forEach(function (r) {
+      card.append(h('div', { class: 'wrow' + (r.rank === 1 ? ' first' : '') },
+        h('span', { class: 'pl', text: (r.tied ? 'T' : '') + medal[r.rank - 1] }),
+        miniAvatar(r.e.photo, r.e.name, r.rank === 1 ? 'big' : ''),
+        h('span', { class: 'nm', text: r.e.name || 'Unnamed' }),
+        h('span', {}, String(r.pts), h('small', { text: ' pts' }))));
+    });
+    if (rows.length > shown.length) card.append(h('div', { class: 'wmore', text: '+ ' + (rows.length - shown.length) + ' more tied' }));
+    return card;
+  }
   function renderIntro() {
     if (!db) return noAccess();
     if (!loaded.intro) return loadingNote();
     var root = h('div', { class: 'stack' });
+    var wcI = introEditing && canEdit ? null : winnerCardEl();
+    if (wcI) root.append(wcI);
     var text = (intro && intro.text) || '';
     var img = (intro && intro.img) || '';
     var cdEl = introEditing && canEdit ? null : countdownEl();
@@ -1097,7 +1153,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     } else if (canWrite === false) {
       root.append(note('View only', 'You can look around but not submit picks.'));
     } else if (closed) {
-      root.append(note('Entries are closed', mine ? 'Your picks are locked in. Check the leaderboard.' : 'The pool closed before you submitted an entry.'));
+      root.append(note('Entries are closed', mine ? 'Your picks are locked in and can no longer be changed. Check the leaderboard.' : 'The pool closed before you submitted an entry.'));
     } else if (mine && !draft.touched) {
       root.append(h('div', { class: 'banner' }, h('span', { text: 'Your entry is in. You can change your picks until entries close.' })));
     }
@@ -1178,7 +1234,16 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
               checked: draft.picks[q.id] === oi, disabled: readOnly,
               onchange: function () { draft.picks[q.id] = oi; draft.touched = true; meta(); } }),
             h('span', { text: o }));
-        }))));
+        })),
+        (function () {
+          var a = answerOf(q);
+          if (a === null) return null;
+          var sp = mine && mine.picks ? mine.picks[q.id] : draft.picks[q.id];
+          var ok = sp === a;
+          return h('div', { class: 'qres', role: 'status' },
+            h('span', { class: 'tag ' + (ok ? 'good' : 'bad'), text: ok ? 'Correct' : 'Missed' }),
+            ok ? null : h('span', { class: 'ans', text: 'Correct answer: ' + (opts(q)[a] || '') }));
+        })()));
     });
 
     if (game.tiebreak && tbTotal()) {
@@ -1198,17 +1263,25 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
               oninput: function (ev) { draft.tbB = ev.target.value; draft.touched = true; meta(); } })))));
     }
 
+    if (game.tiebreak && typeof results.tbA === 'number' && (tbTotal() || typeof results.tbB === 'number')) {
+      root.append(h('div', { class: 'qres card', role: 'status' }, h('span', { class: 'tag good', text: 'Actual' }),
+        h('span', { class: 'ans', text: tbTotal() ? String(results.tbA) : teamA() + ' ' + results.tbA + ' \u00b7 ' + teamB() + ' ' + results.tbB })));
+    }
+
     var btn = h('button', { class: 'btn raise', type: 'button', onclick: submitEntry },
       guestId ? 'Save entry' : mine ? 'Update my picks' : 'Lock in my picks');
     var hint = h('span', { class: 'hint' });
-    if (!readOnly) root.append(h('div', { class: 'submit' }, btn, hint));
+    var revertBtn = h('button', { class: 'btn ghost small', type: 'button', id: 'revert-picks', text: 'Revert to saved', onclick: function () {
+      discardDraft(); render(); toast('Reverted to your saved picks');
+    } });
+    if (!readOnly) root.append(h('div', { class: 'submit' }, btn, revertBtn, hint));
 
     root.append(h('div', { class: 'card' },
       h('div', { class: 'qrow' }, iconEl('bubble'),
         h('div', { class: 'stack' },
           h('p', { class: 'qtext', text: 'Got something to say to the rest of the pool?' }),
           h('a', { class: 'btn small link', href: '#chat', text: 'Go to Trash Talk',
-            onclick: function (ev) { if (!leaveOk()) ev.preventDefault(); } })))));
+            onclick: function (ev) { if (!leaveOk('#chat')) ev.preventDefault(); } })))));
 
     function meta() {
       var total = list.length;
@@ -1226,6 +1299,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
         : left > 0 ? left + (left === 1 ? ' question left.' : ' questions left.')
         : !tieOk ? 'Add your tiebreaker guess.'
         : (mine && !draft.touched ? 'Your entry is saved.' : 'Ready to submit.');
+      revertBtn.hidden = !hasUnsaved();
       if (!readOnly && !guestId && !mine && draft.touched) lsSet('draft:' + pid, JSON.stringify({ n: draft.name, p: draft.picks, a: draft.tbA, b: draft.tbB }));
     }
     meta();
@@ -1408,7 +1482,8 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
       var label = Number.isInteger(pick) ? (opts(q)[pick] || '—') : 'No pick';
       var st = a === null ? ['wait', 'Pending'] : pick === a ? ['good', 'Correct'] : ['bad', 'Missed'];
       box.append(h('div', { class: 'prow' },
-        h('div', { class: 'ptext' }, h('div', { class: 'pq', text: q.text }), h('div', { class: 'pa', text: label })),
+        h('div', { class: 'ptext' }, h('div', { class: 'pq', text: q.text }), h('div', { class: 'pa', text: label }),
+          st[0] === 'bad' ? h('div', { class: 'pa', text: 'Correct answer: ' + (opts(q)[a] || '') }) : null),
         h('span', { class: 'tag ' + st[0], text: st[1] })));
     });
     if (game.tiebreak && tbTotal() && typeof r.e.tbA === 'number') {
@@ -1979,6 +2054,8 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
   function renderChat() {
     if (!db) return noAccess();
     var root = h('div', { class: 'stack' });
+    var wcC = winnerCardEl();
+    if (wcC) root.append(wcC);
     chatList = h('div', { class: 'chatlist', role: 'log', 'aria-live': 'polite', 'aria-label': 'Chat messages' });
     root.append(chatList);
     paintChat(true);
@@ -3179,7 +3256,8 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
       var label = Number.isInteger(pick) ? (arr(q.options)[pick] || '—') : 'No pick';
       var st = a === null ? ['wait', 'Not scored'] : pick === a ? ['good', 'Correct'] : ['bad', 'Missed'];
       box.append(h('div', { class: 'prow' },
-        h('div', { class: 'ptext' }, h('div', { class: 'pq', text: q.text }), h('div', { class: 'pa', text: label })),
+        h('div', { class: 'ptext' }, h('div', { class: 'pq', text: q.text }), h('div', { class: 'pa', text: label }),
+          st[0] === 'bad' ? h('div', { class: 'pa', text: 'Correct answer: ' + (arr(q.options)[a] || '') }) : null),
         h('span', { class: 'tag ' + st[0], text: st[1] })));
     });
     if (snap.tiebreak && snap.tbMode === 'total' && typeof r.tbA === 'number') {
