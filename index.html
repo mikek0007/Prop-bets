@@ -105,6 +105,14 @@ input:disabled{opacity:.7}
 .wincard .wrow.first{font-size:20px}
 .wincard .wrow small{font-weight:600;opacity:.75}
 .wincard .wmore{font-size:13px;opacity:.75}
+.remcard{display:flex;gap:14px;align-items:flex-start;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.rempic{flex:none;width:92px;height:92px;padding:0;border-radius:50%;overflow:hidden;border:3px solid var(--accent);background:var(--bg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.rempic img{width:100%;height:100%;object-fit:cover;display:block}
+.rembody{min-width:0;flex:1;display:grid;gap:6px}
+.remname{font:800 20px/1.15 var(--display);overflow-wrap:anywhere}
+.remyrs{font-weight:700;opacity:.7}
+.remtext{white-space:pre-wrap;overflow-wrap:anywhere}
+@media (max-width:360px){.remcard{flex-direction:column;align-items:center;text-align:center}}
 .tround{display:inline-block;flex:none;width:44px;height:44px;border-radius:50%;object-fit:cover;border:3px solid var(--accent);background:var(--surface)}
 .tround.big{width:72px;height:72px}
 .tbline{font-weight:600;overflow-wrap:anywhere}
@@ -397,11 +405,12 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
   var pid = (new URLSearchParams(location.search).get('p') || '').toLowerCase();
   if (!/^[a-z0-9]{3,24}$/.test(pid)) pid = '';
   var rootDb = null, poolList = [], versionList = [], poolsLoaded = false, hostSubs = false;
-  var poolForm = { name: '', source: 'blank' }, versionName = '';
+  var poolForm = { name: '', source: 'blank', rem: true }, versionName = '';
   var fameList = [], fameLoaded = false, fameForm = { year: '', name: '', photo: '' }, adminList = [], isMaster = false;
   var qimgs = {}, trophy = null, trophyLoaded = false, contactMap = {}, contactSubs = false, contactLoadedFor = null;
   var inviteList = [], suggList = [], invForm = { name: '', contact: '', paste: '' }, sug = { name: '', contact: '', by: '', done: false }, inviteDone = false, viewVer = null, bqOpen = new Set(), boardMode = 'player', bqId = null, marksList = [], storyHi = null, curStory = { badges: {} }, fameStoryOpen = new Set();
   var fameOpen = new Set(), fameData = {}, fameEntryOpen = new Set(), legacyFame;
+  var remList = [], remLoaded = false, remForm = { name: '', years: '', text: '', photo: '' }, remEdit = null;
 
   function lsGet(k) { try { return localStorage.getItem('sbp:' + k) || ''; } catch (e) { return ''; } }
   function lsSet(k, v) { try { localStorage.setItem('sbp:' + k, v); } catch (e) {} }
@@ -887,7 +896,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
 
   function readHash() {
     var k = (location.hash || '').slice(1);
-    view = ['intro', 'entry', 'board', 'chat', 'fame', 'host', 'suggest'].indexOf(k) >= 0 ? k : 'intro';
+    view = ['intro', 'entry', 'board', 'chat', 'fame', 'rem', 'host', 'suggest'].indexOf(k) >= 0 ? k : 'intro';
     if (view === 'host' && !canEdit) view = 'entry';
   }
 
@@ -926,7 +935,12 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
   }
   function renderTabs() {
     var items = [['intro', 'Welcome'], ['entry', 'Your picks'], ['board', 'Leaderboard'], ['chat', 'Trash Talk'], ['fame', 'Hall of Fame']];
+    var remOn = !!(game && game.remembrance);
+    if (remOn || canEdit) items.push(['rem', 'Remembrance']);
     if (canEdit) items.push(['host', 'Host']);
+    var remAt = remOn ? (Number(game.remembranceAt) || 0) : 0;
+    if (view === 'rem' && remAt && remAt > (Number(lsGet(remSeenKey())) || 0)) lsSet(remSeenKey(), String(remAt));
+    var remNew = view !== 'rem' && remAt > (Number(lsGet(remSeenKey())) || 0);
     var latest = chat.length ? (chat[chat.length - 1].ts || 0) : 0;
     if (view === 'chat' && latest > chatSeen) { chatSeen = latest; lsSet('chatSeen', String(latest)); }
     var unread = chat.some(function (m) { return (m.ts || 0) > chatSeen && m.uid !== uid; });
@@ -938,13 +952,14 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
           onclick: function (ev) { if (it[0] !== view && !leaveOk('#' + it[0])) ev.preventDefault(); } },
         it[1], it[0] === 'chat' && unread ? h('span', { class: 'dot', 'aria-label': 'new messages' }) : null,
         it[0] === 'intro' && noteNew ? h('span', { class: 'dot', 'aria-label': 'new note' }) : null,
+        it[0] === 'rem' && remNew ? h('span', { class: 'dot', 'aria-label': 'new remembrance' }) : null,
         it[0] === 'host' && suggUnseen() && !(view === 'host' && hostTab === 'people') ? h('span', { class: 'dot', 'aria-label': 'new suggestions' }) : null);
     }));
   }
 
   var lazyOn = {}, lazyStart = {};
   function ensureLazy() {
-    var need = { intro: ['trophy'], entry: ['qimg', 'marks'], board: ['qimg', 'marks', 'hof', 'trophy'], chat: ['reactions', 'trophy'], fame: ['hof', 'trophy'], suggest: [], host: ['qimg', 'marks', 'hof', 'trophy'] }[view] || [];
+    var need = { intro: ['trophy'], entry: ['qimg', 'marks'], board: ['qimg', 'marks', 'hof', 'trophy'], chat: ['reactions', 'trophy'], fame: ['hof', 'trophy'], rem: ['rem'], suggest: [], host: ['qimg', 'marks', 'hof', 'trophy'] }[view] || [];
     need.forEach(function (n) { if (!lazyOn[n] && lazyStart[n]) { lazyOn[n] = true; lazyStart[n](); } });
   }
   function render() {
@@ -955,7 +970,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     renderMast();
     renderTabs();
     chatList = null;
-    var body = view === 'intro' ? renderIntro() : view === 'fame' ? renderFame() : view === 'board' ? renderBoard() : view === 'chat' ? renderChat() : view === 'host' ? renderHost() : view === 'suggest' ? renderSuggest() : renderEntry();
+    var body = view === 'intro' ? renderIntro() : view === 'fame' ? renderFame() : view === 'rem' ? renderRem() : view === 'board' ? renderBoard() : view === 'chat' ? renderChat() : view === 'host' ? renderHost() : view === 'suggest' ? renderSuggest() : renderEntry();
     $app.replaceChildren(body);
     maybeCelebrate();
   }
@@ -1050,6 +1065,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
         'Tap Lock in my picks. You can change your picks any time until entries close.',
         'Follow the Leaderboard during the game. Once entries close, tap a player or a question to see everyone\u2019s picks, and open Game story for awards and badges.',
         'Use Trash Talk to chat and react to messages.',
+        'Keep this link in the family. Only share it with people you know, and don\u2019t post it publicly. Anyone with the link can see the picks and the chat.',
         'On an iPhone, tap Share, then Add to Home Screen to keep this one tap away.'
       ].filter(Boolean);
       tutCard.append(h('ol', {}, steps.map(function (t) { return h('li', { text: t }); })));
@@ -2235,6 +2251,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     var url = inviteUrl('');
     var wrap = h('div', { class: 'stack linkbox' });
     wrap.append(h('div', { class: 'lbl' }, 'Pool link', h('small', { text: 'The same link for everyone. Share it in a group text, an email, or show the code.' })));
+    wrap.append(h('p', { class: 'hint', id: 'link-care', text: 'Be careful who you share this link with. Anyone who has it can see the picks, the photos and the chat, so keep it to people you know and don\u2019t post it publicly.' }));
     wrap.append(h('div', { class: 'linkline', id: 'pool-link', text: url }));
     wrap.append(h('div', { class: 'qedit-tools' },
       h('button', { class: 'btn small', type: 'button', id: 'copy-link', text: 'Copy link', onclick: function () {
@@ -2268,7 +2285,8 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     return c.indexOf('@') >= 0 ? { email: c.slice(0, 80) } : { phone: c.slice(0, 30) };
   }
   function inviteUrl(tok) { return location.origin + location.pathname + '?p=' + encodeURIComponent(pid) + (tok ? '&i=' + tok : ''); }
-  function inviteIntro() { return (game && game.inviteMsg) || ('Join our ' + ((game && game.title) || 'Super Bowl pool') + '! Make your picks at the link below.'); }
+  function inviteDefault() { return 'Join our ' + ((game && game.title) || 'Super Bowl pool') + '! Make your picks at the link below. Please keep it in the family and don\u2019t forward or post this link.'; }
+  function inviteIntro() { return (game && game.inviteMsg) || inviteDefault(); }
   function inviteText(tok) {
     return inviteIntro() + '\n\n' + inviteUrl(tok) +
       (game && game.inviteSuggest === false ? '' : '\n\nKnow someone who should play? Suggest them here: ' + inviteUrl('') + '#suggest');
@@ -2309,7 +2327,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     box.append(h('div', { class: 'lbl' }, 'Invite message', h('small', { text: 'Add people and send their invites on the People tab. Each person gets their own link, so their details fill in when they open it.' })));
     var msgBox = h('textarea', { id: 'inv-msg', rows: 3, maxLength: 500, value: inviteIntro(),
       onchange: function (ev) {
-        var v = ev.target.value.trim(), dflt = 'Join our ' + ((game && game.title) || 'Super Bowl pool') + '! Make your picks at the link below.';
+        var v = ev.target.value.trim(), dflt = inviteDefault();
         saveGame({ inviteMsg: v && v !== dflt ? v : null });
       } });
     box.append(h('label', { class: 'lbl', for: 'inv-msg' }, 'Message',
@@ -2413,6 +2431,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     return root;
   }
   function noteSeenKey() { return 'noteSeen:' + pid; }
+  function remSeenKey() { return 'remSeen:' + pid; }
   function toggleFinal() {
     var next = !results.final;
     var text = ((noteEdit != null ? noteEdit : (hostNote && hostNote.text)) || '').trim();
@@ -2640,10 +2659,112 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
         h('input', { type: 'datetime-local', id: 'e-anthem', value: toLocalInput(game && game.anthemAt),
           onchange: function (ev) { var v = ev.target.value; saveGame({ anthemAt: v ? new Date(v).getTime() : null }); } }))));
 
+    box.append(remembranceCard());
     box.append(barCard());
     box.append(themeCard());
 
     return box;
+  }
+  function addRemembrance() {
+    var name = (remForm.name || '').trim();
+    if (!name) { toast('Add the person\u2019s name.'); return Promise.resolve(false); }
+    var d = { name: name.slice(0, 60), at: Date.now() };
+    if ((remForm.years || '').trim()) d.years = remForm.years.trim().slice(0, 30);
+    if ((remForm.text || '').trim()) d.text = remForm.text.trim().slice(0, 2000);
+    if (remForm.photo) d.photo = remForm.photo;
+    var id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    return enqueue(function () { return db.doc('remembrance/' + id).set(d); }).then(function (ok) {
+      if (!ok) return false;
+      remForm = { name: '', years: '', text: '', photo: '' };
+      saveGame({ remembranceAt: d.at });
+      lsSet(remSeenKey(), String(d.at));
+      toast('Added to Remembrance');
+      render();
+      return true;
+    });
+  }
+  function remembranceCard() {
+    var on = !!(game && game.remembrance);
+    return h('div', { class: 'card stack', id: 'rem-card' },
+      h('div', { class: 'lbl' }, 'Remembrance',
+        h('small', { text: 'A page to remember people who played with us. Only you can add or change cards. When it is on, everyone in the pool can see it.' })),
+      h('label', { class: 'lbl' }, h('span', {},
+        h('input', { type: 'checkbox', id: 'rem-on', checked: on,
+          onchange: function (ev) { saveGame({ remembrance: ev.target.checked ? true : null }); render(); } }), ' Show the Remembrance tab to everyone')),
+      h('form', { class: 'stack', id: 'rem-form', onsubmit: function (ev) { ev.preventDefault(); addRemembrance(); } },
+        h('div', { class: 'scorepair' },
+          h('label', { class: 'lbl', for: 'rem-name' }, 'Name',
+            h('input', { type: 'text', id: 'rem-name', maxLength: 60, autocomplete: 'off', value: remForm.name, oninput: function (ev) { remForm.name = ev.target.value; } })),
+          h('label', { class: 'lbl', for: 'rem-years' }, 'Years (optional)',
+            h('input', { type: 'text', id: 'rem-years', maxLength: 30, autocomplete: 'off', placeholder: '1948\u20132025', value: remForm.years, oninput: function (ev) { remForm.years = ev.target.value; } }))),
+        h('label', { class: 'lbl', for: 'rem-text' }, 'In memory',
+          h('textarea', { id: 'rem-text', rows: 4, maxLength: 2000, value: remForm.text, oninput: function (ev) { remForm.text = ev.target.value; } })),
+        h('div', { class: 'qedit-tools' },
+          fileBtn(remForm.photo ? 'Change photo' : 'Add photo', async function (f) {
+            try { remForm.photo = await fileToDataUrl(f, 400, 100000); render(); } catch (e) { badPhoto(); }
+          }),
+          remForm.photo ? h('span', { class: 'avatar plain' }, h('img', { src: remForm.photo, alt: 'Chosen photo' })) : null),
+        h('div', { class: 'submit' }, h('button', { class: 'btn', type: 'submit', id: 'rem-add', text: 'Add to Remembrance' }),
+          h('span', { class: 'hint', text: 'Edit or remove cards on the Remembrance tab.' }))));
+  }
+  function renderRem() {
+    if (!db) return noAccess();
+    var on = !!(game && game.remembrance);
+    if (!on && !canEdit) return note('Not available', 'The host has not turned this page on.');
+    var root = h('div', { class: 'stack' });
+    if (!on) root.append(h('p', { class: 'hint', id: 'rem-off', text: 'Only you can see this page right now. Turn it on in Host, then Setup, to show it to everyone.' }));
+    root.append(h('div', { class: 'eyebrow', text: 'In loving memory' }));
+    var list = remList.slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    if (!remLoaded) root.append(loadingNote());
+    else if (!list.length) root.append(note('Nothing here yet', canEdit ? 'Add a person from the Remembrance card on the Setup tab.' : 'The host has not added anyone yet.'));
+    list.forEach(function (w) {
+      if (remEdit && remEdit.id === w.id) { root.append(remEditForm(w)); return; }
+      var key = 'r:' + w.id, confirming = confirmId === key;
+      var pic = w.photo ? h('button', { class: 'rempic', type: 'button', 'aria-label': 'View photo of ' + (w.name || 'this person'), onclick: function () { showPhoto({ photo: w.photo, name: w.name }); } }, h('img', { src: w.photo, alt: '' })) : null;
+      var card = h('div', { class: 'remcard', 'data-rem': w.id }, pic,
+        h('div', { class: 'rembody' },
+          h('div', { class: 'remname', text: w.name || '' }),
+          w.years ? h('div', { class: 'remyrs', text: w.years }) : null,
+          w.text ? h('div', { class: 'remtext', text: w.text }) : null,
+          canEdit ? h('div', { class: 'qedit-tools' },
+            h('button', { class: 'btn ghost small', type: 'button', text: 'Edit', onclick: function () { remEdit = { id: w.id, name: w.name || '', years: w.years || '', text: w.text || '', photo: w.photo || '', at: w.at || Date.now() }; render(); } }),
+            h('button', { class: 'btn ghost small', type: 'button', text: confirming ? 'Confirm remove' : 'Remove', onclick: function () {
+              if (!confirming) {
+                confirmId = key; clearTimeout(confirmTimer);
+                confirmTimer = setTimeout(function () { confirmId = null; render(); }, 4000);
+                render(); return;
+              }
+              confirmId = null;
+              db.doc('remembrance/' + w.id).delete().then(function () { toast('Removed'); }, function () { toast("Couldn't remove that card."); });
+              render();
+            } })) : null));
+      root.append(card);
+    });
+    return root;
+  }
+  function remEditForm(w) {
+    var e = remEdit;
+    return h('form', { class: 'card stack', 'data-rem-edit': w.id, onsubmit: function (ev) {
+      ev.preventDefault();
+      var name = (e.name || '').trim();
+      if (!name) { toast('Add the person\u2019s name.'); return; }
+      var d = { name: name.slice(0, 60), at: e.at };
+      if ((e.years || '').trim()) d.years = e.years.trim().slice(0, 30);
+      if ((e.text || '').trim()) d.text = e.text.trim().slice(0, 2000);
+      if (e.photo) d.photo = e.photo;
+      enqueue(function () { return db.doc('remembrance/' + w.id).set(d); }).then(function (ok) { if (ok) { remEdit = null; toast('Saved'); render(); } });
+    } },
+      h('div', { class: 'scorepair' },
+        h('label', { class: 'lbl', for: 'rem-e-name' }, 'Name', h('input', { type: 'text', id: 'rem-e-name', maxLength: 60, value: e.name, oninput: function (ev) { e.name = ev.target.value; } })),
+        h('label', { class: 'lbl', for: 'rem-e-years' }, 'Years', h('input', { type: 'text', id: 'rem-e-years', maxLength: 30, value: e.years, oninput: function (ev) { e.years = ev.target.value; } }))),
+      h('label', { class: 'lbl', for: 'rem-e-text' }, 'In memory', h('textarea', { id: 'rem-e-text', rows: 5, maxLength: 2000, value: e.text, oninput: function (ev) { e.text = ev.target.value; } })),
+      h('div', { class: 'qedit-tools' },
+        fileBtn(e.photo ? 'Change photo' : 'Add photo', async function (f) { try { e.photo = await fileToDataUrl(f, 400, 100000); render(); } catch (x) { badPhoto(); } }),
+        e.photo ? h('span', { class: 'avatar plain' }, h('img', { src: e.photo, alt: 'Photo' })) : null,
+        e.photo ? h('button', { class: 'btn ghost small', type: 'button', text: 'Remove photo', onclick: function () { e.photo = ''; render(); } }) : null),
+      h('div', { class: 'submit' },
+        h('button', { class: 'btn', type: 'submit', text: 'Save' }),
+        h('button', { class: 'btn ghost', type: 'button', text: 'Cancel', onclick: function () { remEdit = null; render(); } })));
   }
 
   function hostBuild() {
@@ -2961,7 +3082,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
   }
   function cloneGame(g, title) {
     var c = JSON.parse(JSON.stringify(g || {}));
-    delete c.locked; delete c.lockAt; delete c.sample; delete c.anthemAt;
+    delete c.locked; delete c.lockAt; delete c.sample; delete c.anthemAt; delete c.remembranceAt;
     c.locked = false;
     if (title) c.title = title;
     return c;
@@ -2998,7 +3119,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
         if (sg.exists) g = cloneGame(sg.data(), name);
         introText = si.exists ? (si.data().text || '') : '';
         introImg = si.exists ? (si.data().img || '') : '';
-        var names = ['qimg', 'config/trophy', 'hof', 'hofResults'];
+        var names = ['qimg', 'config/trophy', 'hof', 'hofResults'].concat(poolForm.rem ? ['remembrance'] : []);
         for (var k = 0; k < names.length; k++) {
           var sn = await rootDb.doc(base + names[k]).get();
           if (sn.exists) extra[names[k]] = sn.data();
@@ -3011,9 +3132,11 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
           if (v.trophy) extra['config/trophy'] = v.trophy;
           if (v.hof) extra['hof'] = v.hof;
           if (v.hofResults) extra['hofResults'] = v.hofResults;
+          if (v.remembrance && poolForm.rem) extra['remembrance'] = v.remembrance;
         }
       }
     } catch (e) { toast("Couldn't read that pool to copy it."); return; }
+    if (!poolForm.rem) delete g.remembrance;
     var ok = await enqueue(async function () {
       await rootDb.doc('pools/' + id + '/config/game').set(g);
       if (introText || introImg) { var idoc = { text: introText, at: Date.now() }; if (introImg) idoc.img = introImg; await rootDb.doc('pools/' + id + '/config/intro').set(idoc); }
@@ -3021,7 +3144,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
       for (var i = 0; i < keys.length; i++) await rootDb.doc('pools/' + id + '/' + keys[i]).set(extra[keys[i]]);
       await rootDb.doc('index/' + id).set({ name: name, createdAt: Date.now(), archived: false });
     });
-    if (ok) { poolForm.name = ''; poolForm.source = 'blank'; toast('Pool created'); render(); }
+    if (ok) { poolForm.name = ''; poolForm.source = 'blank'; poolForm.rem = true; toast('Pool created'); render(); }
   }
   function setArchived(id, val) {
     return enqueue(function () { return rootDb.doc('index/' + id).update({ archived: val }); });
@@ -3036,11 +3159,13 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     fameList.forEach(function (w) { var c = Object.assign({}, w); delete c.id; hm[w.id] = c; });
     var hr = null;
     try { var sr = await db.doc('hofResults').get(); hr = sr.exists ? sr.data() : null; } catch (e) {}
+    var rmem = null;
+    try { var rr = await db.doc('remembrance').get(); rmem = rr.exists ? rr.data() : null; } catch (e) {}
     var ok = await enqueue(function () {
       return rootDb.doc('versions/' + id).set({
         name: name, savedAt: Date.now(), game: cloneGame(game), intro: (intro && intro.text) || '', introImg: (intro && intro.img) || null,
         qimg: Object.keys(qm).length ? qm : null, trophy: trophy ? { img: trophy } : null,
-        hof: Object.keys(hm).length ? hm : null, hofResults: hr
+        hof: Object.keys(hm).length ? hm : null, hofResults: hr, remembrance: rmem
       });
     });
     if (ok) { versionName = ''; toast('Version saved'); render(); }
@@ -3111,7 +3236,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     var past = poolList.filter(function (p) { return p.archived; }).sort(byNewest('createdAt'));
     var versions = versionList.slice().sort(byNewest('savedAt'));
 
-    var sel = h('select', { id: 'np-src', onchange: function (ev) { poolForm.source = ev.target.value; } },
+    var sel = h('select', { id: 'np-src', onchange: function (ev) { poolForm.source = ev.target.value; render(); } },
       h('option', { value: 'blank', text: 'A blank pool' }),
       active.concat(past).map(function (p) { return h('option', { value: 'p:' + p.id, text: 'Copy of pool: ' + (p.name || p.id) }); }),
       versions.map(function (v) { return h('option', { value: 'v:' + v.id, text: 'Saved version: ' + (v.name || v.id) }); }));
@@ -3123,7 +3248,9 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
         h('input', { type: 'text', id: 'np-name', maxLength: 60, value: poolForm.name, placeholder: 'Super Bowl 2027',
           oninput: function (ev) { poolForm.name = ev.target.value; } })),
       h('label', { class: 'lbl', for: 'np-src' }, 'Start from',
-        h('small', { text: 'A copy brings the questions, photos, team names, intro, trophy picture and Hall of Fame. It never brings entries, answers or chat.' }), sel),
+        h('small', { text: 'A copy brings the questions, photos, team names, intro, trophy picture, Hall of Fame and (if ticked) the Remembrance cards. It never brings entries, answers or chat.' }), sel),
+      poolForm.source !== 'blank' ? h('label', { class: 'lbl' }, h('span', {},
+        h('input', { type: 'checkbox', id: 'np-rem', checked: poolForm.rem, onchange: function (ev) { poolForm.rem = ev.target.checked; } }), ' Bring over the Remembrance cards')) : null,
       h('div', { class: 'submit' }, h('button', { class: 'btn', type: 'submit', text: 'Create pool' }))));
 
     if (!poolsLoaded) root.append(note('Loading pools', 'One moment.'));
@@ -3581,6 +3708,13 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
       fameLoaded = true;
       renderSoon();
     }, function () { fameLoaded = true; renderSoon(); });
+    };
+    lazyStart.rem = function () {
+    db.collection('remembrance').onSnapshot(function (s) {
+      remList = s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+      remLoaded = true;
+      renderSoon();
+    }, function () { remLoaded = true; renderSoon(); });
     };
     lazyStart.reactions = function () {
     db.collection('reactions').onSnapshot(function (s) {
