@@ -105,6 +105,10 @@ input:disabled{opacity:.7}
 .wincard .wrow.first{font-size:20px}
 .wincard .wrow small{font-weight:600;opacity:.75}
 .wincard .wmore{font-size:13px;opacity:.75}
+.alltbl{width:100%;border-collapse:collapse;font-size:15px}
+.alltbl th,.alltbl td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--line)}
+.alltbl th:first-child,.alltbl td:first-child{text-align:left;overflow-wrap:anywhere}
+.alltbl th{font:700 12px/1.1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
 .remcard{display:flex;gap:14px;align-items:flex-start;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
 .rempic{flex:none;width:92px;height:92px;padding:0;border-radius:50%;overflow:hidden;border:3px solid var(--accent);background:var(--bg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .rempic img{width:100%;height:100%;object-fit:cover;display:block}
@@ -169,6 +173,12 @@ input:disabled{opacity:.7}
 .mname{font:700 15px/1 var(--display);letter-spacing:.06em;text-transform:uppercase}
 .mtime{font-size:12px;color:var(--ink-2)}
 .mtext{overflow-wrap:anywhere;white-space:pre-wrap}
+.pinbar{display:grid;gap:4px;padding:10px 12px;border:2px solid var(--accent);border-radius:10px;background:var(--surface)}
+.pinbar .pl{font:700 12px/1 var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2)}
+.pinbar .pt{overflow-wrap:anywhere;font-weight:600}
+.msg.muted{opacity:.55}
+.mtools{margin-left:auto;display:flex;gap:6px}
+.mtools .mdel{margin-left:0}
 .mdel{margin-left:auto;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--ink-2);font:600 12px/1 var(--body);cursor:pointer}
 .composer{display:grid;gap:8px}
 .composer .send{display:flex;gap:8px}
@@ -300,6 +310,13 @@ a.linkbtn{display:inline-block}
 .vprev .vq{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px;align-items:start;padding:6px 0;border-top:1px solid var(--line)}
 .vprev .vq:first-child{border-top:0}
 .vprev .vq img{width:44px;height:44px;object-fit:cover;border-radius:6px}
+@media (min-width:900px){
+.page{max-width:960px}
+.stack:has(>.card.q),.stack:has(>.entry-row),.stack:has(>.invrow),.stack:has(>.remcard),.stack:has(>.fame-item){grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}
+.stack:has(>.card.q)>*,.stack:has(>.entry-row)>*,.stack:has(>.invrow)>*,.stack:has(>.remcard)>*,.stack:has(>.fame-item)>*{grid-column:1/-1}
+.stack:has(>.card.q)>.card.q,.stack:has(>.entry-row)>.entry-row,.stack:has(>.entry-row)>.invrow,.stack:has(>.invrow)>.invrow,.stack:has(>.remcard)>.remcard,.stack:has(>.fame-item)>.fame-item{grid-column:auto}
+.chatlist{max-height:min(62vh,640px)}
+}
 @media (prefers-reduced-motion:reduce){.confetti i{display:none}*{transition:none!important}}
 </style>
 </head>
@@ -410,6 +427,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
   var qimgs = {}, trophy = null, trophyLoaded = false, contactMap = {}, contactSubs = false, contactLoadedFor = null;
   var inviteList = [], suggList = [], invForm = { name: '', contact: '', paste: '' }, sug = { name: '', contact: '', by: '', done: false }, inviteDone = false, viewVer = null, bqOpen = new Set(), boardMode = 'player', bqId = null, marksList = [], storyHi = null, curStory = { badges: {} }, fameStoryOpen = new Set();
   var fameOpen = new Set(), fameData = {}, fameEntryOpen = new Set(), legacyFame;
+  var allTime = null, allTimeOpen = false;
   var remList = [], remLoaded = false, remForm = { name: '', years: '', text: '', photo: '' }, remEdit = null;
 
   function lsGet(k) { try { return localStorage.getItem('sbp:' + k) || ''; } catch (e) { return ''; } }
@@ -943,7 +961,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     var remNew = view !== 'rem' && remAt > (Number(lsGet(remSeenKey())) || 0);
     var latest = chat.length ? (chat[chat.length - 1].ts || 0) : 0;
     if (view === 'chat' && latest > chatSeen) { chatSeen = latest; lsSet('chatSeen', String(latest)); }
-    var unread = chat.some(function (m) { return (m.ts || 0) > chatSeen && m.uid !== uid; });
+    var unread = visChat().some(function (m) { return (m.ts || 0) > chatSeen && m.uid !== uid; });
     var noteAt = committee && committee.text ? (committee.at || 1) : 0;
     if (view === 'intro' && noteAt && noteAt > (Number(lsGet(noteSeenKey())) || 0)) lsSet(noteSeenKey(), String(noteAt));
     var noteNew = view !== 'intro' && noteAt > (Number(lsGet(noteSeenKey())) || 0);
@@ -2038,29 +2056,51 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     }
     return row;
   }
+  function isMuted(u) { return !!(game && game.muted && game.muted[u]); }
+  function visChat() { return isOwner ? chat : chat.filter(function (m) { return !isMuted(m.uid); }); }
+  function muteUser(m) {
+    var patch = { muted: Object.assign({}, game && game.muted, {}) };
+    patch.muted[m.uid] = String(m.name || 'Someone').slice(0, 40);
+    saveGame(patch).then(function () { toast((m.name || 'Someone') + ' is muted'); });
+  }
+  function unmuteUser(u) {
+    var patch = { muted: Object.assign({}, game && game.muted) };
+    patch.muted[u] = null;
+    saveGame(patch).then(function () { toast('Unmuted'); });
+  }
+  function pinMsg(m) { saveGame({ pin: { id: m.id, name: String(m.name || '').slice(0, 40), text: String(m.text || '').slice(0, 280), at: Date.now() } }); }
   function msgEl(m) {
     var mine = !!uid && m.uid === uid;
     var sender = entries.find(function (x) { return x.id === m.uid; });
-    return h('div', { class: 'msg' + (mine ? ' mine' : '') },
+    var pinned = !!(game && game.pin && game.pin.id === m.id);
+    var muted = isMuted(m.uid);
+    return h('div', { class: 'msg' + (mine ? ' mine' : '') + (muted ? ' muted' : ''), 'data-msg': m.id },
       h('div', { class: 'mhead' },
         miniAvatar(sender && sender.photo, m.name, 'sm'),
         h('span', { class: 'mname', text: m.name || 'Someone' }),
         sender && teamInfo(sender.team) ? helmetEl(sender.team, 20) : null,
         h('span', { class: 'mtime', text: m.ts ? timeStr(m.ts) : '' }),
-        isOwner ? h('button', { class: 'mdel', type: 'button', text: 'Remove', 'aria-label': 'Remove this message',
-          onclick: function () {
-            db.doc('chat/' + m.id).delete().then(null, function () { toast("Couldn't remove that message."); });
-          } }) : null),
+        isOwner ? h('div', { class: 'mtools' },
+          h('button', { class: 'mdel', type: 'button', text: pinned ? 'Unpin' : 'Pin', 'aria-label': pinned ? 'Unpin this message' : 'Pin this message',
+            onclick: function () { if (pinned) saveGame({ pin: null }); else pinMsg(m); } }),
+          m.uid !== uid ? h('button', { class: 'mdel', type: 'button', text: muted ? 'Unmute' : 'Mute', 'aria-label': (muted ? 'Unmute ' : 'Mute ') + (m.name || 'this person'),
+            onclick: function () { if (muted) unmuteUser(m.uid); else muteUser(m); } }) : null,
+          h('button', { class: 'mdel', type: 'button', text: 'Remove', 'aria-label': 'Remove this message',
+            onclick: function () {
+              db.doc('chat/' + m.id).delete().then(function () { if (pinned) saveGame({ pin: null }); }, function () { toast("Couldn't remove that message."); });
+            } })) : null),
+      muted && isOwner ? h('div', { class: 'hint', text: 'Muted. Only you can see this message.' }) : null,
       h('div', { class: 'mtext', text: m.text || '' }),
       reactRow(m));
   }
   function paintChat(forceBottom) {
     if (!chatList) return;
     var near = forceBottom || (chatList.scrollHeight - chatList.scrollTop - chatList.clientHeight < 80);
-    if (!chat.length) {
+    var vc = visChat();
+    if (!vc.length) {
       chatList.replaceChildren(h('p', { class: 'hint', text: loaded.chat ? 'No messages yet. Start the trash talk.' : 'Loading chat' }));
     } else {
-      chatList.replaceChildren.apply(chatList, chat.map(msgEl));
+      chatList.replaceChildren.apply(chatList, vc.map(msgEl));
     }
     if (near) chatList.scrollTop = chatList.scrollHeight;
   }
@@ -2068,6 +2108,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     var text = input.value.trim();
     var name = (draft.name || '').trim();
     if (!text) return;
+    if (isMuted(uid)) { toast('The host has muted you in Trash Talk.'); return; }
     if (!name) { toast('Add your name first.'); return; }
     input.value = '';
     try {
@@ -2082,8 +2123,23 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     var root = h('div', { class: 'stack' });
     var wcC = winnerCardEl();
     if (wcC) root.append(wcC);
+    if (game && game.pin && game.pin.text) {
+      root.append(h('div', { class: 'pinbar', id: 'pin-bar' }, h('span', { class: 'pl', text: 'Pinned' }),
+        h('div', { class: 'pt', text: game.pin.text }),
+        game.pin.name ? h('small', { class: 'hint', text: game.pin.name }) : null,
+        isOwner ? h('div', { class: 'qedit-tools' }, h('button', { class: 'btn ghost small', type: 'button', text: 'Unpin', onclick: function () { saveGame({ pin: null }); } })) : null));
+    }
     chatList = h('div', { class: 'chatlist', role: 'log', 'aria-live': 'polite', 'aria-label': 'Chat messages' });
     root.append(chatList);
+    var mutedIds = Object.keys((game && game.muted) || {}).filter(function (k) { return game.muted[k]; });
+    if (isOwner && mutedIds.length) {
+      var ml = h('div', { class: 'card stack', id: 'muted-list' }, h('div', { class: 'lbl', text: 'Muted (' + mutedIds.length + ')' }));
+      mutedIds.forEach(function (k) {
+        ml.append(h('div', { class: 'toggle' }, h('span', { text: game.muted[k] }),
+          h('button', { class: 'btn ghost small', type: 'button', text: 'Unmute', 'aria-label': 'Unmute ' + game.muted[k], onclick: function () { unmuteUser(k); } })));
+      });
+      root.append(ml);
+    }
     paintChat(true);
     var goBoard = h('div', { class: 'submit' }, h('a', { class: 'btn ghost link', href: '#board', text: 'Go to leaderboard' }));
     if (!uid) {
@@ -2286,6 +2342,40 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
   }
   function inviteUrl(tok) { return location.origin + location.pathname + '?p=' + encodeURIComponent(pid) + (tok ? '&i=' + tok : ''); }
   function inviteDefault() { return 'Join our ' + ((game && game.title) || 'Super Bowl pool') + '! Make your picks at the link below. Please keep it in the family and don\u2019t forward or post this link.'; }
+  function remindDefault() {
+    return 'Reminder: entries for our ' + ((game && game.title) || 'Super Bowl pool') + ' are closing soon' + (game && game.lockAt ? ' (' + dateStr(game.lockAt) + ')' : '') + '. Make your picks at the link below.';
+  }
+  function remindIntro() { return (game && game.remindMsg) || remindDefault(); }
+  function remindHref(v) {
+    var body = remindIntro() + '\n\n' + inviteUrl(v.id);
+    return v.email
+      ? 'mailto:' + v.email + '?subject=' + encodeURIComponent('Reminder: ' + ((game && game.title) || 'Super Bowl pool')) + '&body=' + encodeURIComponent(body)
+      : 'sms:' + String(v.phone || '').replace(/[^0-9+]/g, '') + '&body=' + encodeURIComponent(body);
+  }
+  var remindedNow = {};
+  function remindList() {
+    var entIds = {}; entries.forEach(function (e) { entIds[e.id] = true; });
+    return inviteList.filter(function (v) { return (v.sentAt || sentNow[v.id]) && !(v.uid && entIds[v.uid]) && !remindedNow[v.id]; })
+      .sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
+  }
+  function remindNext() {
+    if (isLocked() || results.final) { toast('Entries are closed.'); return; }
+    var list = remindList();
+    if (!list.length) { toast('Everyone who has not entered has been reminded.'); render(); return; }
+    var v = list[0];
+    remindedNow[v.id] = true;
+    try { Promise.resolve(db.doc('invites/' + v.id).update({ remindedAt: Date.now() })).catch(function () {}); } catch (e) {}
+    render();
+    location.href = remindHref(v);
+  }
+  function remindRow() {
+    var left = remindList().length;
+    var closed = isLocked() || results.final;
+    return h('div', { class: 'qedit-tools' },
+      h('button', { class: left && !closed ? 'btn small' : 'btn ghost small', type: 'button', id: 'remind-btn', disabled: !left || closed,
+        text: closed ? 'Entries are closed' : left ? (Object.keys(remindedNow).length ? 'Remind next (' + left + ' left)' : 'Remind (' + left + ')') : 'No one to remind', onclick: remindNext }),
+      h('small', { class: 'hint', text: left && !closed ? 'Opens Messages or Mail for the next person who was sent a link but has not entered. Come back and tap again for the next one.' : 'Reminders go only to people who were sent a link and have not entered yet.' }));
+  }
   function inviteIntro() { return (game && game.inviteMsg) || inviteDefault(); }
   function inviteText(tok) {
     return inviteIntro() + '\n\n' + inviteUrl(tok) +
@@ -2335,6 +2425,10 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     box.append(h('label', { class: 'lbl' }, h('span', {},
       h('input', { type: 'checkbox', id: 'inv-sugg', checked: !(game && game.inviteSuggest === false),
         onchange: function (ev) { saveGame({ inviteSuggest: ev.target.checked ? null : false }); render(); } }), ' Add the "suggest a player" line')));
+    var rmBox = h('textarea', { id: 'rem-msg', rows: 2, maxLength: 300, value: remindIntro(),
+      onchange: function (ev) { var v = ev.target.value.trim(); saveGame({ remindMsg: v && v !== remindDefault() ? v : null }); } });
+    box.append(h('label', { class: 'lbl', for: 'rem-msg' }, 'Reminder message',
+      h('small', { text: 'Used by the Remind button on the People tab. Each person\u2019s own link is added under it.' }), rmBox));
     box.append(h('div', { class: 'hint', 'aria-label': 'Preview of the invite' }, 'Preview:'));
     box.append(h('div', { class: 'invprev', id: 'inv-prev', text: inviteText('yourpersonallink') }));
     return box;
@@ -2366,7 +2460,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     var contact = v.email || v.phone || '';
     return h('div', { class: 'card invrow', 'data-inv': v.id },
       h('div', { class: 'prow' },
-        h('div', { class: 'ptext' }, h('div', { class: 'pq', text: v.name || contact }), h('div', { class: 'pa', text: contact })),
+        h('div', { class: 'ptext' }, h('div', { class: 'pq', text: v.name || contact }), h('div', { class: 'pa', text: contact + (v.remindedAt && !v.uid ? ' \u00b7 reminded ' + dateStr(v.remindedAt) : '') })),
         h('span', { class: 'tag ' + st[0], text: st[1] })),
       h('div', { class: 'qedit-tools' },
         h('a', { class: 'btn small link', href: inviteHref(v), text: (v.sentAt || sentNow[v.id]) ? 'Send again' : 'Send',
@@ -3037,7 +3131,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
       } }) : null));
     if (isLocked() || results.final) box.append(h('p', { class: 'hint', id: 'people-locked', text: 'Entries are closed, so entries can\u2019t be added, changed or removed. Reopen entries to make changes.' }));
     box.append(addPeopleCard());
-    if (inviteList.length) box.append(sendAllRow());
+    if (inviteList.length) { box.append(sendAllRow()); box.append(remindRow()); }
     var cl = contactLists();
     if (ents.length) {
       box.append(h('div', { class: 'card stack' },
@@ -3082,7 +3176,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
   }
   function cloneGame(g, title) {
     var c = JSON.parse(JSON.stringify(g || {}));
-    delete c.locked; delete c.lockAt; delete c.sample; delete c.anthemAt; delete c.remembranceAt;
+    delete c.locked; delete c.lockAt; delete c.sample; delete c.anthemAt; delete c.remembranceAt; delete c.pin; delete c.muted; delete c.remindMsg;
     c.locked = false;
     if (title) c.title = title;
     return c;
@@ -3429,6 +3523,61 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     }
     return box;
   }
+  function computeAllTime(results) {
+    var map = {};
+    function who(name) {
+      var k = String(name || '').trim().toLowerCase() || 'unnamed';
+      if (!map[k]) map[k] = { name: String(name || '').trim() || 'Unnamed', wins: 0, top3: 0, pts: 0, years: 0 };
+      return map[k];
+    }
+    fameList.forEach(function (w) {
+      var res = results && results[w.id];
+      var board = res ? arr(res.board) : [];
+      if (board.length) {
+        board.forEach(function (r) {
+          var x = who(r.name);
+          x.years += 1; x.pts += Number(r.pts) || 0;
+          if (r.rank === 1) x.wins += 1;
+          if (r.rank <= 3) x.top3 += 1;
+        });
+      } else if (w.name) {
+        String(w.name).split(' & ').forEach(function (n) { var x = who(n); x.wins += 1; x.top3 += 1; });
+      }
+    });
+    return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) {
+      return (b.wins - a.wins) || (b.top3 - a.top3) || (b.pts - a.pts) || a.name.localeCompare(b.name);
+    });
+  }
+  function loadAllTime() {
+    allTimeOpen = true;
+    if (allTime !== null) { render(); return; }
+    allTime = false;
+    db.doc('hofResults').get().then(function (sn) {
+      allTime = computeAllTime(sn.exists ? sn.data() : {});
+      renderSoon();
+    }, function () { allTime = null; allTimeOpen = false; toast("Couldn't load the standings."); renderSoon(); });
+    render();
+  }
+  function allTimeCard() {
+    var box = h('div', { class: 'card stack', id: 'alltime-card' });
+    box.append(h('div', { class: 'lbl' }, 'All-time standings', h('small', { text: 'Wins, top-3 finishes and total points across every year saved to the Hall of Fame. Winners saved without results count as a win only.' })));
+    if (!allTimeOpen) {
+      box.append(h('div', { class: 'submit' }, h('button', { class: 'btn small', type: 'button', id: 'alltime-open', text: 'Show all-time standings', onclick: loadAllTime })));
+      return box;
+    }
+    if (allTime === false || allTime === null) { box.append(h('p', { class: 'hint', text: 'Loading' })); return box; }
+    if (!allTime.length) { box.append(h('p', { class: 'hint', text: 'Nothing to total yet.' })); return box; }
+    var t = h('table', { class: 'alltbl' });
+    t.append(h('thead', {}, h('tr', {}, h('th', { text: 'Player' }), h('th', { text: 'Wins' }), h('th', { text: 'Top 3' }), h('th', { text: 'Points' }), h('th', { text: 'Years' }))));
+    var tb = h('tbody');
+    allTime.forEach(function (x) {
+      tb.append(h('tr', {}, h('td', { text: x.name }), h('td', { text: String(x.wins) }), h('td', { text: String(x.top3) }), h('td', { text: x.years ? String(x.pts) : '\u2013' }), h('td', { text: x.years ? String(x.years) : '\u2013' })));
+    });
+    t.append(tb);
+    box.append(t);
+    box.append(h('div', { class: 'qedit-tools' }, h('button', { class: 'btn ghost small', type: 'button', text: 'Hide', onclick: function () { allTimeOpen = false; render(); } })));
+    return box;
+  }
   function fameResults(w) {
     var snap = fameData[w.id];
     var box = h('div', { class: 'fame-res' });
@@ -3526,6 +3675,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
       if (open) item.append(fameResults(w));
       root.append(item);
     });
+    if (fameLoaded && list.length) root.append(allTimeCard());
     if (canEdit) {
       root.append(h('form', { class: 'card stack', onsubmit: function (ev) { ev.preventDefault(); addFame(); } },
         h('div', { class: 'lbl', text: 'Add a winner' }),
@@ -3705,7 +3855,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     lazyStart.hof = function () {
     db.collection('hof').onSnapshot(function (s) {
       fameList = s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
-      fameLoaded = true;
+      fameLoaded = true; allTime = null;
       renderSoon();
     }, function () { fameLoaded = true; renderSoon(); });
     };
