@@ -105,10 +105,6 @@ input:disabled{opacity:.7}
 .wincard .wrow.first{font-size:20px}
 .wincard .wrow small{font-weight:600;opacity:.75}
 .wincard .wmore{font-size:13px;opacity:.75}
-.alltbl{width:100%;border-collapse:collapse;font-size:15px}
-.alltbl th,.alltbl td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--line)}
-.alltbl th:first-child,.alltbl td:first-child{text-align:left;overflow-wrap:anywhere}
-.alltbl th{font:700 12px/1.1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
 .remcard{display:flex;gap:14px;align-items:flex-start;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
 .rempic{flex:none;width:92px;height:92px;padding:0;border-radius:50%;overflow:hidden;border:3px solid var(--accent);background:var(--bg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .rempic img{width:100%;height:100%;object-fit:cover;display:block}
@@ -427,7 +423,6 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
   var qimgs = {}, trophy = null, trophyLoaded = false, contactMap = {}, contactSubs = false, contactLoadedFor = null;
   var inviteList = [], suggList = [], invForm = { name: '', contact: '', paste: '' }, sug = { name: '', contact: '', by: '', done: false }, inviteDone = false, viewVer = null, bqOpen = new Set(), boardMode = 'player', bqId = null, marksList = [], storyHi = null, curStory = { badges: {} }, fameStoryOpen = new Set();
   var fameOpen = new Set(), fameData = {}, fameEntryOpen = new Set(), legacyFame;
-  var allTime = null, allTimeOpen = false;
   var remList = [], remLoaded = false, remForm = { name: '', years: '', text: '', photo: '' }, remEdit = null;
 
   function lsGet(k) { try { return localStorage.getItem('sbp:' + k) || ''; } catch (e) { return ''; } }
@@ -1448,7 +1443,32 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
 
   /* ---------- leaderboard ---------- */
 
+  var prevOpen = false;
+  function prevPoolEntry() {
+    var c = fameList.filter(function (w) { return w.hasResults && w.id !== 'p_' + pid; })
+      .sort(function (a, b) { return (b.addedAt || 0) - (a.addedAt || 0); });
+    return c[0] || null;
+  }
+  function prevPoolCard() {
+    if (!(isLocked() || results.final || canEdit) || !fameLoaded) return null;
+    var w = prevPoolEntry();
+    if (!w) return null;
+    loadFameData(w.id);
+    var snap = fameData[w.id];
+    var title = (snap && snap.title ? snap.title : 'Previous pool') + (snap && snap.title ? ' results' : '');
+    var box = h('div', { class: 'card stack', id: 'prev-pool' });
+    box.append(h('button', { class: 'linkbtn', type: 'button', id: 'prev-toggle', 'aria-expanded': String(prevOpen), onclick: function () { prevOpen = !prevOpen; render(); } },
+      h('strong', { text: title }), ' ', h('span', { class: 'hint', text: prevOpen ? 'Hide' : 'Show full standings' })));
+    if (prevOpen) box.append(fameResults(w));
+    return box;
+  }
   function renderBoard() {
+    var out = renderBoardMain();
+    var pc = out && out.classList && out.classList.contains('stack') ? prevPoolCard() : null;
+    if (pc) out.append(pc);
+    return out;
+  }
+  function renderBoardMain() {
     if (!db) return noAccess();
     if (!(loaded.game && loaded.entries)) return loadingNote();
     var list = qs();
@@ -3523,61 +3543,6 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     }
     return box;
   }
-  function computeAllTime(results) {
-    var map = {};
-    function who(name) {
-      var k = String(name || '').trim().toLowerCase() || 'unnamed';
-      if (!map[k]) map[k] = { name: String(name || '').trim() || 'Unnamed', wins: 0, top3: 0, pts: 0, years: 0 };
-      return map[k];
-    }
-    fameList.forEach(function (w) {
-      var res = results && results[w.id];
-      var board = res ? arr(res.board) : [];
-      if (board.length) {
-        board.forEach(function (r) {
-          var x = who(r.name);
-          x.years += 1; x.pts += Number(r.pts) || 0;
-          if (r.rank === 1) x.wins += 1;
-          if (r.rank <= 3) x.top3 += 1;
-        });
-      } else if (w.name) {
-        String(w.name).split(' & ').forEach(function (n) { var x = who(n); x.wins += 1; x.top3 += 1; });
-      }
-    });
-    return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) {
-      return (b.wins - a.wins) || (b.top3 - a.top3) || (b.pts - a.pts) || a.name.localeCompare(b.name);
-    });
-  }
-  function loadAllTime() {
-    allTimeOpen = true;
-    if (allTime !== null) { render(); return; }
-    allTime = false;
-    db.doc('hofResults').get().then(function (sn) {
-      allTime = computeAllTime(sn.exists ? sn.data() : {});
-      renderSoon();
-    }, function () { allTime = null; allTimeOpen = false; toast("Couldn't load the standings."); renderSoon(); });
-    render();
-  }
-  function allTimeCard() {
-    var box = h('div', { class: 'card stack', id: 'alltime-card' });
-    box.append(h('div', { class: 'lbl' }, 'All-time standings', h('small', { text: 'Wins, top-3 finishes and total points across every year saved to the Hall of Fame. Winners saved without results count as a win only.' })));
-    if (!allTimeOpen) {
-      box.append(h('div', { class: 'submit' }, h('button', { class: 'btn small', type: 'button', id: 'alltime-open', text: 'Show all-time standings', onclick: loadAllTime })));
-      return box;
-    }
-    if (allTime === false || allTime === null) { box.append(h('p', { class: 'hint', text: 'Loading' })); return box; }
-    if (!allTime.length) { box.append(h('p', { class: 'hint', text: 'Nothing to total yet.' })); return box; }
-    var t = h('table', { class: 'alltbl' });
-    t.append(h('thead', {}, h('tr', {}, h('th', { text: 'Player' }), h('th', { text: 'Wins' }), h('th', { text: 'Top 3' }), h('th', { text: 'Points' }), h('th', { text: 'Years' }))));
-    var tb = h('tbody');
-    allTime.forEach(function (x) {
-      tb.append(h('tr', {}, h('td', { text: x.name }), h('td', { text: String(x.wins) }), h('td', { text: String(x.top3) }), h('td', { text: x.years ? String(x.pts) : '\u2013' }), h('td', { text: x.years ? String(x.years) : '\u2013' })));
-    });
-    t.append(tb);
-    box.append(t);
-    box.append(h('div', { class: 'qedit-tools' }, h('button', { class: 'btn ghost small', type: 'button', text: 'Hide', onclick: function () { allTimeOpen = false; render(); } })));
-    return box;
-  }
   function fameResults(w) {
     var snap = fameData[w.id];
     var box = h('div', { class: 'fame-res' });
@@ -3675,7 +3640,6 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
       if (open) item.append(fameResults(w));
       root.append(item);
     });
-    if (fameLoaded && list.length) root.append(allTimeCard());
     if (canEdit) {
       root.append(h('form', { class: 'card stack', onsubmit: function (ev) { ev.preventDefault(); addFame(); } },
         h('div', { class: 'lbl', text: 'Add a winner' }),
@@ -3855,7 +3819,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     lazyStart.hof = function () {
     db.collection('hof').onSnapshot(function (s) {
       fameList = s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
-      fameLoaded = true; allTime = null;
+      fameLoaded = true;
       renderSoon();
     }, function () { fameLoaded = true; renderSoon(); });
     };
