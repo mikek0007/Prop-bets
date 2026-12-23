@@ -169,6 +169,32 @@ input:disabled{opacity:.7}
 .mname{font:700 15px/1 var(--display);letter-spacing:.06em;text-transform:uppercase}
 .mtime{font-size:12px;color:var(--ink-2)}
 .mtext{overflow-wrap:anywhere;white-space:pre-wrap}
+.sb{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--sbn,5),28px);gap:2px 4px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font:600 13px/1.2 var(--body)}
+.sb .sbh{font:700 10px/1 var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2);text-align:center}
+.sb .sbh.nm{text-align:left}
+.sb .sbtag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:8px;background:var(--accent);color:var(--on-accent);letter-spacing:.06em}
+.sb .sbn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.sb .sbc{text-align:center;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.sb .sbc.now{background:var(--accent-bg);border-radius:4px;color:var(--ink)}
+.sb .sbt{text-align:center;font-weight:800;font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums}
+.sbhost{display:grid;gap:8px}
+.sbgrid{display:grid;grid-template-columns:repeat(var(--sbn,5),minmax(0,1fr));gap:6px}
+.sbcell{display:grid;gap:4px;justify-items:center;font:600 12px/1 var(--body)}
+.sbcell .v{font:800 20px/1 var(--display);font-variant-numeric:tabular-nums}
+.sbcell .btn{min-height:34px;padding:0 10px}
+.sbquick{display:flex;flex-wrap:wrap;gap:6px}
+.sbquick .btn{min-height:36px;padding:0 12px}
+.clogo{touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.hang{display:grid;gap:10px;text-align:center}
+.hang svg{width:110px;height:110px;margin:0 auto;display:block}
+.celebrate#egg-ov{overflow-y:auto;align-items:start}
+.celebrate#egg-ov .cbox{margin:auto}
+.hang .hw{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;font:800 22px/1 var(--display)}
+.hang .hl{min-width:20px;border-bottom:3px solid var(--ink);padding:0 2px 2px;text-transform:uppercase}
+.hang .hl.sp{border-bottom:0;min-width:12px}
+.hang .hk{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.hang .hk button{min-height:38px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:700 15px/1 var(--body)}
+.hang .hk button:disabled{opacity:.35}
 .pinbar{display:grid;gap:4px;padding:10px 12px;border:2px solid var(--accent);border-radius:10px;background:var(--surface)}
 .pinbar .pl{font:700 12px/1 var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2)}
 .pinbar .pt{overflow-wrap:anywhere;font-weight:600}
@@ -1150,7 +1176,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     if (img) root.append(h('img', { class: 'introimg', src: img, alt: 'Welcome image' }));
     if (committee && committee.text) {
       root.append(h('div', { class: 'card cnote' },
-        h('img', { class: 'clogo', src: COMMITTEE_LOGO, alt: 'MicMunch Prop Bet Committee seal', width: 56, height: 56 }),
+        h('img', { class: 'clogo', src: COMMITTEE_LOGO, alt: 'MicMunch Prop Bet Committee seal', width: 56, height: 56, onclick: eggTap }),
         h('h2', { class: 'cnote-h', text: 'Notes from the Prop Bet Committee' }),
         h('div', { class: 'introtext', text: committee.text })));
     }
@@ -1462,6 +1488,160 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     if (prevOpen) box.append(fameResults(w));
     return box;
   }
+  /* ---------- scoreboard ---------- */
+  var SB_STATUS = [['off', 'Hidden'], ['pre', 'Pregame'], ['q1', 'Q1'], ['q2', 'Q2'], ['half', 'Half'], ['q3', 'Q3'], ['q4', 'Q4'], ['ot', 'OT'], ['final', 'Final']];
+  var SB_REACH = { off: -1, pre: -1, q1: 0, q2: 1, half: 1, q3: 2, q4: 3, ot: 4, final: 4 };
+  function sbGet() {
+    var b = (game && game.sb) || {};
+    function arr(a) { var o = []; for (var i = 0; i < 5; i++) o.push(a && Number.isFinite(Number(a[i])) ? Math.max(0, Math.min(99, Math.floor(Number(a[i])))) : 0); return o; }
+    return { st: b.st || 'off', ot: !!b.ot, a: arr(b.a), b: arr(b.b) };
+  }
+  function sbSum(a, ot) { return a.slice(0, ot ? 5 : 4).reduce(function (x, y) { return x + y; }, 0); }
+  function sbEl(sb, nameA, nameB, forceFinal) {
+    var st = forceFinal ? 'final' : sb.st;
+    var reach = SB_REACH[st];
+    var ot = sb.ot || sb.a[4] > 0 || sb.b[4] > 0;
+    var n = ot ? 5 : 4;
+    var tag = (SB_STATUS.find(function (x) { return x[0] === st; }) || [0, ''])[1];
+    var el = h('div', { class: 'sb', role: 'group', 'aria-label': 'Scoreboard', style: '--sbn:' + (n + 1) });
+    var head = [h('span', { class: 'sbh nm' }, st === 'pre' ? 'Pregame' : '', st !== 'pre' && tag ? h('span', { class: 'sbtag', text: tag }) : null)];
+    ['1', '2', '3', '4', 'OT'].slice(0, n).forEach(function (q) { head.push(h('span', { class: 'sbh', text: q })); });
+    head.push(h('span', { class: 'sbh', text: 'T' }));
+    head.forEach(function (x) { el.append(x); });
+    [[nameA, sb.a], [nameB, sb.b]].forEach(function (t) {
+      el.append(h('span', { class: 'sbn', text: t[0] }));
+      for (var i = 0; i < n; i++) {
+        var shown = st === 'final' || i <= reach;
+        el.append(h('span', { class: 'sbc' + (st !== 'final' && i === reach ? ' now' : ''), text: shown ? String(t[1][i]) : '\u2013' }));
+      }
+      el.append(h('span', { class: 'sbt', text: String(sbSum(t[1], ot)) }));
+    });
+    return el;
+  }
+  function sbStrip() {
+    if (!game || !game.sb) return null;
+    var sb = sbGet();
+    if (sb.st === 'off') return null;
+    return sbEl(sb, teamA(), teamB(), false);
+  }
+  function sbSave(next) { return saveGame({ sb: { st: next.st, ot: !!next.ot, a: next.a, b: next.b } }); }
+  function sbHostCard() {
+    var sb = sbGet();
+    var card = h('div', { class: 'card stack sbhost', id: 'sb-host' });
+    card.append(h('div', { class: 'lbl' }, 'Scoreboard', h('small', { text: 'Shows a small scoreboard on the Leaderboard and Trash Talk. Team names come from Build pool.' })));
+    card.append(h('div', { class: 'seg', role: 'group', 'aria-label': 'Game status', style: 'flex-wrap:wrap' },
+      SB_STATUS.map(function (t) {
+        return h('button', { type: 'button', text: t[1], 'aria-pressed': String(sb.st === t[0]), onclick: function () { var n = sbGet(); n.st = t[0]; if (t[0] === 'ot') n.ot = true; sbSave(n); } });
+      })));
+    if (sb.st === 'off') { card.append(h('small', { class: 'hint', text: 'Hidden. Pick Pregame or a quarter to show it to everyone.' })); return card; }
+    var n = sb.ot ? 5 : 4;
+    var cur = Math.min(SB_REACH[sb.st], n - 1);
+    [['a', teamA()], ['b', teamB()]].forEach(function (t) {
+      var key = t[0];
+      card.append(h('div', { class: 'lbl', text: t[1] + ' \u00b7 ' + sbSum(sb[key], sb.ot) }));
+      if (cur >= 0 && sb.st !== 'final') {
+        card.append(h('div', { class: 'sbquick', 'aria-label': 'Add points for ' + t[1] },
+          [1, 2, 3, 6, 7, 8].map(function (pt) {
+            return h('button', { class: 'btn small', type: 'button', text: '+' + pt, 'aria-label': 'Add ' + pt + ' to ' + t[1], onclick: function () { var m = sbGet(); m[key][cur] = Math.min(99, m[key][cur] + pt); sbSave(m); } });
+          })));
+      }
+      var g = h('div', { class: 'sbgrid', style: '--sbn:' + n });
+      for (var i = 0; i < n; i++) {
+        (function (i) {
+          g.append(h('div', { class: 'sbcell' },
+            h('span', { text: i < 4 ? 'Q' + (i + 1) : 'OT' }),
+            h('button', { class: 'btn ghost small', type: 'button', text: '+', 'aria-label': t[1] + ' ' + (i < 4 ? 'Q' + (i + 1) : 'OT') + ' plus one', onclick: function () { var m = sbGet(); m[key][i] = Math.min(99, m[key][i] + 1); sbSave(m); } }),
+            h('span', { class: 'v', text: String(sb[key][i]) }),
+            h('button', { class: 'btn ghost small', type: 'button', text: '\u2212', 'aria-label': t[1] + ' ' + (i < 4 ? 'Q' + (i + 1) : 'OT') + ' minus one', onclick: function () { var m = sbGet(); m[key][i] = Math.max(0, m[key][i] - 1); sbSave(m); } })));
+        })(i);
+      }
+      card.append(g);
+    });
+    var tools = h('div', { class: 'qedit-tools' });
+    tools.append(h('button', { class: 'btn ghost small', type: 'button', text: sb.ot ? 'Remove overtime column' : 'Add overtime column', onclick: function () { var m = sbGet(); m.ot = !m.ot; if (!m.ot) { m.a[4] = 0; m.b[4] = 0; } sbSave(m); } }));
+    if (game.tiebreak && !results.final) {
+      var ta = sbSum(sb.a, sb.ot), tb = sbSum(sb.b, sb.ot);
+      tools.append(h('button', { class: 'btn small', type: 'button', id: 'sb-tb', text: 'Use totals for tiebreaker', onclick: function () {
+        saveResults(tbTotal() ? { tbA: ta + tb } : { tbA: ta, tbB: tb }).then(function (ok) { if (ok !== false) toast('Tiebreaker answer filled in'); });
+      } }));
+    }
+    card.append(tools);
+    return card;
+  }
+
+  /* ---------- Easter egg: hangman ---------- */
+  var HANG_WORDS = ['TOUCHDOWN', 'FIELD GOAL', 'HAIL MARY', 'BLITZ', 'QUARTERBACK', 'END ZONE', 'TAILGATE', 'HALFTIME SHOW', 'INTERCEPTION', 'FUMBLE', 'SAFETY', 'PUNT', 'SACK', 'TWO MINUTE WARNING', 'LOMBARDI TROPHY', 'PROP BET', 'GAME DAY', 'CHICKEN WINGS', 'OVERTIME', 'FIRST DOWN', 'WILD CARD', 'GOAL POST', 'KICKOFF', 'HUDDLE'];
+  var eggLast = 0, eggWord = '';
+  function eggTap() {
+    var t = Date.now();
+    if (t - eggLast < 450) { eggLast = 0; openEgg(); } else eggLast = t;
+  }
+  function fireSvg(w) {
+    var parts = [
+      '<rect x="40" y="86" width="70" height="52" rx="6" fill="#8A93A6" stroke="#13203A" stroke-width="3"/><path d="M52 96v34M75 96v34M98 96v34" stroke="#13203A" stroke-width="3" stroke-linecap="round"/>',
+      '<rect x="34" y="76" width="82" height="12" rx="5" fill="#A7AFBF" stroke="#13203A" stroke-width="3"/><rect x="66" y="70" width="18" height="8" rx="3" fill="#A7AFBF" stroke="#13203A" stroke-width="3"/>',
+      '<path d="M75 70c-10-8-6-20 0-28 4 8 14 12 8 28z" fill="#FF8A1F" stroke="#13203A" stroke-width="3" stroke-linejoin="round"/>',
+      '<path d="M54 74c-8-6-6-16-1-22 3 7 10 9 6 22zM98 74c8-6 6-16 1-22-3 7-10 9-6 22z" fill="#FFC83D" stroke="#13203A" stroke-width="3" stroke-linejoin="round"/>',
+      '<path d="M75 66c-16-12-12-34 0-48 8 14 24 22 14 48z" fill="#FF5A1F" stroke="#13203A" stroke-width="3" stroke-linejoin="round"/><path d="M75 62c-6-6-4-14 0-20 4 6 8 10 0 20z" fill="#FFE27A"/>',
+      '<circle cx="62" cy="108" r="4" fill="#13203A"/><circle cx="88" cy="108" r="4" fill="#13203A"/><path d="M60 126q15-12 30 0" fill="none" stroke="#13203A" stroke-width="3" stroke-linecap="round"/><path d="M118 40q10-8 4-18M30 44q-10-8-4-18" fill="none" stroke="#48546A" stroke-width="4" stroke-linecap="round"/>'
+    ];
+    return '<svg viewBox="0 0 150 150" role="img" aria-label="Trash can fire, ' + w + ' of 6 misses">' + parts.slice(0, w).join('') + '</svg>';
+  }
+  function openEgg() {
+    if (document.getElementById('egg-ov')) return;
+    var ov = h('div', { class: 'celebrate', id: 'egg-ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'You found it' });
+    var word, guessed, wrong, body;
+    function pick() {
+      var w;
+      do { w = HANG_WORDS[Math.floor(Math.random() * HANG_WORDS.length)]; } while (w === eggWord && HANG_WORDS.length > 1);
+      eggWord = w; word = w; guessed = {}; wrong = 0;
+    }
+    function done() { return word.split('').every(function (c) { return c === ' ' || guessed[c]; }); }
+    function guess(c) {
+      if (guessed[c] || wrong >= 6 || done()) return;
+      guessed[c] = true;
+      if (word.indexOf(c) < 0) wrong++;
+      paint();
+    }
+    function close() { document.removeEventListener('keydown', onKey); ov.remove(); }
+    function onKey(ev) {
+      if (ev.key === 'Escape') { close(); return; }
+      if (/^[a-zA-Z]$/.test(ev.key) && !ev.ctrlKey && !ev.metaKey && !ev.altKey) guess(ev.key.toUpperCase());
+    }
+    function paint() {
+      body.replaceChildren();
+      var won = done(), lost = wrong >= 6;
+      var fig = h('div'); fig.innerHTML = fireSvg(wrong);
+      body.append(fig);
+      var wd = h('div', { class: 'hw', id: 'hang-word', 'aria-label': 'Word to guess' });
+      word.split('').forEach(function (c) {
+        wd.append(h('span', { class: 'hl' + (c === ' ' ? ' sp' : ''), text: c === ' ' ? '' : (guessed[c] || lost ? c : '\u00a0') }));
+      });
+      body.append(wd);
+      body.append(h('p', { class: 'status', id: 'hang-status', text: won ? 'You got it! The Committee is impressed.' : lost ? 'The can is on fire. The word was ' + word + '.' : (6 - wrong) + ' misses left before the can goes up.' }));
+      if (won || lost) {
+        body.append(h('button', { class: 'btn', type: 'button', id: 'hang-again', text: 'Play again', onclick: function () { pick(); paint(); } }));
+      } else {
+        var kb = h('div', { class: 'hk', role: 'group', 'aria-label': 'Letters' });
+        'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').forEach(function (c) {
+          kb.append(h('button', { type: 'button', text: c, disabled: !!guessed[c], 'aria-label': 'Guess ' + c, onclick: function () { guess(c); } }));
+        });
+        body.append(kb);
+      }
+    }
+    body = h('div', { class: 'hang' });
+    pick();
+    ov.append(h('div', { class: 'cbox' },
+      h('h2', { text: 'You found it!' }),
+      h('p', { class: 'hint', text: 'A note from the Prop Bet Committee: the curious are always welcome here. Complaints are still handled by mail. Care for a round of hangman?' }),
+      body,
+      h('button', { class: 'btn ghost small', type: 'button', id: 'egg-close', text: 'Close', onclick: close })));
+    document.addEventListener('keydown', onKey);
+    document.body.append(ov);
+    paint();
+    document.getElementById('egg-close').focus();
+  }
+
   function renderBoard() {
     var out = renderBoardMain();
     var pc = out && out.classList && out.classList.contains('stack') ? prevPoolCard() : null;
@@ -1478,6 +1658,8 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     var revealNow = isLocked() || results.final || canEdit;
     curStory = revealNow && rows.length ? liveStory() : { badges: {} };
     var root = h('div', { class: 'stack' });
+    var sbL = sbStrip();
+    if (sbL) root.append(sbL);
     var scored = list.filter(function (q) { return answerOf(q) !== null; }).length;
     var inPlay = list.filter(function (q) { return answerOf(q) === null; })
       .reduce(function (s, q) { return s + pointsOf(q); }, 0);
@@ -2141,6 +2323,8 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
   function renderChat() {
     if (!db) return noAccess();
     var root = h('div', { class: 'stack' });
+    var sbC = sbStrip();
+    if (sbC) root.append(sbC);
     var wcC = winnerCardEl();
     if (wcC) root.append(wcC);
     if (game && game.pin && game.pin.text) {
@@ -2708,6 +2892,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
             } });
         }))));
     });
+    box.insertBefore(sbHostCard(), box.children[1] || null);
     var closestEl = null;
     if (game.tiebreak && typeof results.tbA === 'number' && (tbTotal() || typeof results.tbB === 'number')) {
       var rk = ranked().filter(function (r) { return typeof r.diff === 'number'; });
@@ -3427,6 +3612,7 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
       at: Date.now(),
       title: (game && game.title) || 'Super Bowl Pool',
       teamA: teamA(), teamB: teamB(),
+      sb: game && game.sb && sbGet().st !== 'off' ? { ot: sbGet().ot, a: sbGet().a, b: sbGet().b } : null,
       tiebreak: (game && game.tiebreak) || '',
       tbMode: tbTotal() ? 'total' : 'both',
       tbA: typeof results.tbA === 'number' ? results.tbA : null,
@@ -3551,6 +3737,10 @@ const TROPHY_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
     var score = snap.tbMode === 'total' && typeof snap.tbA === 'number' ? ' · Final total: ' + snap.tbA : typeof snap.tbA === 'number' && typeof snap.tbB === 'number'
       ? ' · Final score: ' + (snap.teamA || 'Team A') + ' ' + snap.tbA + ', ' + (snap.teamB || 'Team B') + ' ' + snap.tbB : '';
     box.append(h('p', { class: 'status', text: (snap.title || 'Final standings') + score }));
+    if (snap.sb && Array.isArray(snap.sb.a) && Array.isArray(snap.sb.b)) {
+      var sbF = { st: 'final', ot: !!snap.sb.ot, a: snap.sb.a.concat([0, 0, 0, 0, 0]).slice(0, 5), b: snap.sb.b.concat([0, 0, 0, 0, 0]).slice(0, 5) };
+      box.append(sbEl(sbF, snap.teamA || 'Team A', snap.teamB || 'Team B', true));
+    }
     var sst = snapStory(snap);
     var storyOpen = fameStoryOpen.has(w.id);
     box.append(h('div', { class: 'submit' }, h('button', { class: 'btn ghost small', type: 'button', 'aria-expanded': String(storyOpen),
